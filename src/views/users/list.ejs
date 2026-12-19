@@ -1,0 +1,48 @@
+<%- include('../partials/head', { title }) %>
+<div class="page-head">
+  <div><h1>Users</h1><p class="sub">Accounts in <%= currentOrg.name %>.</p></div>
+</div>
+<table>
+  <thead><tr><th>Email</th><th>Role</th><th>2FA</th><th>Last login</th><th></th></tr></thead>
+  <tbody>
+  <% users.forEach(u => { %>
+    <tr>
+      <td><%= u.email %>
+        <% if (!u.last_login && u.invite_pending) { %><span class="badge yellow">invite pending</span><% } %>
+        <% if (!u.last_login && !u.invite_pending) { %><span class="badge red">invite expired</span><% } %>
+      </td>
+      <td><span class="badge <%= u.role === 'client_admin' ? 'blue' : 'gray' %>"><%= u.role.replace('_',' ') %></span></td>
+      <td><%= u.totp ? '✓' : '—' %></td>
+      <td class="dim"><%= u.last_login ? new Date(u.last_login).toISOString().slice(0,16).replace('T',' ') : 'never' %></td>
+      <td class="actions">
+        <% if (!u.last_login) { %>
+          <form class="inline" method="post" action="/users/<%= u.id %>/resend-invite">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button class="btn small" type="submit">Resend invite</button>
+          </form>
+        <% } %>
+        <form class="inline" method="post" action="/users/<%= u.id %>/delete" data-confirm="Delete user <%= u.email %>?">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn small danger" type="submit">Delete</button>
+        </form>
+      </td>
+    </tr>
+  <% }) %>
+  </tbody>
+</table>
+
+<h2>Invite user</h2>
+<p class="dim" style="font-size:.9rem;max-width:60ch">New users receive an email from CertPortal explaining the
+platform, with a link to set their own password (valid 72 hours). No passwords are ever chosen or shared by admins.</p>
+<form method="post" action="/users" class="stack">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <label class="field">Email <input type="email" name="email" required></label>
+  <label class="field">Role
+    <select name="role">
+      <option value="client_viewer">Viewer (read-only)</option>
+      <option value="client_admin">Admin</option>
+    </select>
+  </label>
+  <button class="btn primary" type="submit">Send invitation</button>
+</form>
+<%- include('../partials/tail') %>

@@ -20,10 +20,13 @@
 
 <h2>Two-factor authentication (TOTP)</h2>
 <% if (!totpEnabled) { %>
+  <% if (mfaRequired) { %><p><strong>Two-factor authentication is required.</strong> Enable it below to continue using the portal.</p><% } %>
   <form method="post" action="/account/totp/start">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <button class="btn" type="submit">Enable 2FA</button>
   </form>
+<% } else if (mfaRequired) { %>
+  <p>Two-factor authentication is required for all accounts on this portal.</p>
 <% } else { %>
   <form method="post" action="/account/totp/disable" class="stack">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">

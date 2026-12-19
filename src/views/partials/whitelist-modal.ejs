@@ -1,0 +1,43 @@
+<dialog id="wl-help" class="modal">
+  <div class="modal-head">
+    <h3>Allowing CertPortal to reach your firewall</h3>
+    <button type="button" class="btn small" data-modal-close aria-label="Close">✕</button>
+  </div>
+  <p style="font-size:.9rem">CertPortal connects <strong>outbound over HTTPS (TCP&nbsp;443)</strong> to your
+  firewall's management API from a single fixed address:</p>
+  <div class="record-box" data-copy><%= portalPublicIp || 'your CertPortal server IP' %>/32</div>
+  <p style="font-size:.9rem">If you restrict management access (recommended), permit that source in whichever
+  of these applies to your setup:</p>
+
+  <h4>1 · Management interface permitted IPs</h4>
+  <ol class="help-steps">
+    <li>Device → Setup → Management → <em>Management Interface Settings</em>.</li>
+    <li>Under <em>Permitted IP Addresses</em>, add <span class="mono"><%= portalPublicIp || 'CertPortal IP' %>/32</span>
+        with a description like “CertPortal automation”.</li>
+    <li><strong>Keep your own admin networks in the list</strong> before committing, or you will lock yourself out.</li>
+    <li>Commit.</li>
+  </ol>
+
+  <h4>2 · If management is reached via a data-plane interface</h4>
+  <ol class="help-steps">
+    <li>Network → Network Profiles → <em>Interface Mgmt</em> → open the profile bound to that interface.</li>
+    <li>Enable <em>HTTPS</em>, and under <em>Permitted IP Addresses</em> add
+        <span class="mono"><%= portalPublicIp || 'CertPortal IP' %>/32</span>.</li>
+    <li>If a security policy governs traffic to that interface/zone, add a rule allowing
+        source <span class="mono"><%= portalPublicIp || 'CertPortal IP' %>/32</span> to the management
+        service (application <span class="mono">panorama</span>/<span class="mono">ssl</span>, service
+        <span class="mono">tcp/443</span>), above any deny.</li>
+    <li>Commit.</li>
+  </ol>
+
+  <h4>3 · Behind NAT / an upstream firewall</h4>
+  <p style="font-size:.88rem">Forward TCP&nbsp;443 to the firewall's management interface and permit the source
+  <span class="mono"><%= portalPublicIp || 'CertPortal IP' %></span> on the upstream device.</p>
+
+  <p style="font-size:.85rem;color:var(--text-dim)">Tip: CertPortal needs a dedicated PAN-OS <strong>Superuser</strong>
+  account — importing a certificate keypair via the API requires it. See the documentation for details.</p>
+
+  <div class="modal-foot">
+    <button type="button" class="btn primary" data-modal-close>Got it</button>
+  </div>
+</dialog>

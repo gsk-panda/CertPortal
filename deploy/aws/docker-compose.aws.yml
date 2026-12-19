@@ -3,6 +3,9 @@
 # Adds a Caddy TLS terminator for the portal itself and exposes the
 # CNAME-delegation DNS responder on host udp/53.
 services:
+  db:
+    restart: unless-stopped
+
   app:
     restart: unless-stopped
     ports:

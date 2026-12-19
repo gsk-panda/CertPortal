@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Syntax check
+        run: find src agent scripts -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Dependency audit (fail on high or critical)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Unit tests
+        if: hashFiles('test/unit/**/*.test.js') != ''
+        run: npm test
+      - name: Docker build
+        run: docker build -t certportal-ci .

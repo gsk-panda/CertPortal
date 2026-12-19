@@ -9,7 +9,7 @@ const helmet = require('helmet');
 const { config } = require('./config');
 const { pool } = require('./db/pool');
 const { csrfProtection } = require('./middleware/csrf');
-const { requireAuth, requireRole, tenantScope } = require('./middleware/auth');
+const { requireAuth, requireMfaEnrollment, requireRole, tenantScope } = require('./middleware/auth');
 
 function buildApp() {
   const app = express();
@@ -73,6 +73,8 @@ function buildApp() {
     res.locals.path = req.path;
     next();
   });
+
+  app.use(requireMfaEnrollment);
 
   // routes
   app.use('/', require('./routes/auth'));

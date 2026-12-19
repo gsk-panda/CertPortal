@@ -1,6 +1,6 @@
 # CertPortal on-prem agent image. Build from the repo root:
 #   docker build -f agent/Dockerfile -t certportal/agent:latest .
-FROM node:20-alpine
+FROM node:22-alpine
 
 WORKDIR /app
 ENV NODE_ENV=production

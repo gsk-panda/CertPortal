@@ -1,0 +1,56 @@
+<%- include('../partials/head', { title }) %>
+<div class="page-head">
+  <div><h1>Firewalls</h1><p class="sub">PAN-OS devices this organization deploys certificates to.</p></div>
+  <a class="btn primary" href="/firewalls/new">Add firewall</a>
+</div>
+
+<div class="ip-callout">
+  <div>
+    CertPortal reaches your firewalls' management APIs over HTTPS from
+    <strong class="mono"><%= portalPublicIp || 'your CertPortal server IP' %></strong>.
+    If management access is restricted, this source must be permitted.
+  </div>
+  <button type="button" class="btn small" data-modal-open="wl-help">How to allow this IP</button>
+</div>
+
+<table>
+  <thead><tr><th>Name</th><th>Management</th><th>PAN-OS</th><th>Serial</th><th>HA</th><th>TLS verify</th><th>Status</th><th>Last seen</th><th></th></tr></thead>
+  <tbody>
+  <% firewalls.forEach(f => { %>
+    <tr>
+      <td><strong><%= f.name %></strong><% if (f.hostname) { %><div class="dim"><%= f.hostname %></div><% } %></td>
+      <td class="mono"><%= f.mgmt_address %></td>
+      <td class="dim"><%= f.panos_version || '—' %></td>
+      <td class="dim mono"><%= f.serial || '—' %></td>
+      <td><% if (f.ha_peer_address) { %><span class="badge blue">HA · peer <%= f.ha_peer_address %></span><% } else { %>—<% } %></td>
+      <td><% if (f.verify_tls) { %><span class="badge green">on</span><% } else { %><span class="badge yellow" title="Management TLS certificate is NOT verified">off</span><% } %></td>
+      <td><span class="badge <%= f.status === 'ok' ? 'green' : f.status === 'unknown' ? 'gray' : 'red' %>"><%= f.status %></span></td>
+      <td class="dim"><%= f.last_seen ? new Date(f.last_seen).toISOString().slice(0,16).replace('T',' ') : 'never' %></td>
+      <td class="actions">
+        <form class="inline" method="post" action="/firewalls/<%= f.id %>/test">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn small" type="submit">Test</button>
+        </form>
+        <a class="btn small" href="/firewalls/<%= f.id %>/edit">Edit</a>
+        <form class="inline" method="post" action="/firewalls/<%= f.id %>/delete" data-confirm="Delete firewall <%= f.name %>? Deployments referencing it will be removed.">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn small danger" type="submit">Delete</button>
+        </form>
+      </td>
+    </tr>
+  <% }) %>
+  <% if (!firewalls.length) { %><tr><td colspan="9" class="empty">No firewalls yet.</td></tr><% } %>
+  </tbody>
+</table>
+
+<div class="panel" style="margin-top:1.6rem">
+  <h3 style="margin-top:0">PAN-OS admin account for CertPortal</h3>
+  <p style="font-size:.9rem;color:var(--text-dim)">Importing a certificate <em>with its private key</em> via the XML API
+  requires the <strong>Superuser</strong> role — PAN-OS does not offer a narrower privilege for private-key import.
+  Create a <strong>dedicated</strong> Superuser account used only by CertPortal (its API key is stored encrypted and
+  every action is audited); don't reuse an interactive admin login. If a connectivity test fails with
+  “not authorized for user role,” the account's role lacks XML API Operational Requests; if a deployment fails with
+  “superuser privileges,” the account isn't a Superuser.</p>
+</div>
+<%- include('../partials/whitelist-modal', { portalPublicIp }) %>
+<%- include('../partials/tail') %>

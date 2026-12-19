@@ -12,6 +12,7 @@
  */
 
 const { query } = require('../db/pool');
+const { config } = require('../config');
 
 const ROLES = ['platform_admin', 'client_admin', 'client_viewer'];
 
@@ -19,6 +20,28 @@ function requireAuth(req, res, next) {
   if (req.session && req.session.user) return next();
   if (req.accepts('html')) return res.redirect('/login?next=' + encodeURIComponent(req.originalUrl));
   return res.status(401).json({ error: 'authentication required' });
+}
+
+/**
+ * When REQUIRE_MFA is on (the default), a signed-in user without TOTP is
+ * sent to /account to enroll before reaching any other page. Sessions created
+ * before this check existed carry no mfa flag, so it is looked up once.
+ */
+const MFA_EXEMPT = /^\/(account(\/|$)|logout$|login|password-reset|static\/|healthz$|webhooks\/|api\/agent\/)/;
+async function requireMfaEnrollment(req, res, next) {
+  try {
+    const user = req.session && req.session.user;
+    if (!config.requireMfa || !user || MFA_EXEMPT.test(req.path)) return next();
+    if (user.mfa === undefined) {
+      const { rows } = await query('SELECT totp_secret IS NOT NULL AS mfa FROM users WHERE id = $1', [user.id]);
+      user.mfa = !!(rows[0] && rows[0].mfa);
+    }
+    if (user.mfa) return next();
+    if (req.method === 'GET' && req.accepts('html')) req.session.mfaNext = req.originalUrl;
+    req.session.flash = { type: 'error', message: 'Set up two-factor authentication to continue.' };
+    if (req.accepts('html')) return res.redirect('/account');
+    return res.status(403).json({ error: 'two-factor enrollment required' });
+  } catch (err) { next(err); }
 }
 
 /** Allow only the listed roles. */
@@ -91,4 +114,4 @@ async function scopedRow(req, table, id, columns = '*') {
   return rows[0] || null;
 }
 
-module.exports = { requireAuth, requireRole, tenantScope, requireOrgWrite, scopedRow };
+module.exports = { requireAuth, requireMfaEnrollment, requireRole, tenantScope, requireOrgWrite, scopedRow };

@@ -66,6 +66,8 @@ const config = {
     trialDays: parseInt(process.env.TRIAL_DAYS || '14', 10),
   },
   cookieSecure: bool(process.env.COOKIE_SECURE, false),
+  // Require every user to enroll TOTP before using the portal (default on).
+  requireMfa: bool(process.env.REQUIRE_MFA, true),
   // Renewal engine
   renewalCron: process.env.RENEWAL_CRON || '0 * * * *', // hourly
   renewalDefaultPercent: parseInt(process.env.RENEWAL_DEFAULT_PERCENT || '66', 10),

@@ -14,6 +14,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
 
   app:
     build: .
@@ -35,15 +36,23 @@ services:
       ACME_DNS_PORT: ${ACME_DNS_PORT:-0}
       MOCK_PANOS: ${MOCK_PANOS:-false}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      REQUIRE_MFA: ${REQUIRE_MFA:-true}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-certportal@example.com}
     ports:
-      - "3000:3000"
+      # loopback only: in production Caddy reaches the app over the compose network
+      - "127.0.0.1:3000:3000"
       # built-in authoritative DNS responder for CNAME delegation (enable via ACME_DNS_PORT=5353)
       # - "53:5353/udp"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/healthz >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     restart: unless-stopped
 
   # ---- test profile: local ACME server (Pebble) + DNS test server -------------

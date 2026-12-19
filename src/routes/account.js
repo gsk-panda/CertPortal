@@ -10,13 +10,16 @@ const { query } = require('../db/pool');
 const { encrypt, decrypt } = require('../crypto/envelope');
 const { auditReq } = require('../services/audit');
 const { validateBody } = require('../middleware/validate');
+const { config } = require('../config');
 
 const router = express.Router();
 
 router.get('/', async (req, res, next) => {
   try {
     const { rows } = await query('SELECT email, role, totp_secret, last_login FROM users WHERE id = $1', [req.session.user.id]);
-    res.render('account/index', { title: 'My account', me: rows[0], totpEnabled: !!rows[0].totp_secret });
+    res.render('account/index', {
+      title: 'My account', me: rows[0], totpEnabled: !!rows[0].totp_secret, mfaRequired: config.requireMfa,
+    });
   } catch (err) { next(err); }
 });
 
@@ -68,9 +71,12 @@ router.post('/totp/confirm',
       }
       await query('UPDATE users SET totp_secret = $1 WHERE id = $2', [encrypt(secret), req.session.user.id]);
       delete req.session.totpEnroll;
+      req.session.user.mfa = true;
       await auditReq(req, 'account.totp_enabled', 'user', req.session.user.id);
       req.session.flash = { type: 'success', message: 'Two-factor authentication enabled.' };
-      res.redirect('/account');
+      const next = req.session.mfaNext;
+      delete req.session.mfaNext;
+      res.redirect(next || '/account');
     } catch (err) { next(err); }
   });
 
@@ -78,6 +84,10 @@ router.post('/totp/disable',
   validateBody(z.object({ code: z.string().regex(/^\d{6}$/), _csrf: z.string() })),
   async (req, res, next) => {
     try {
+      if (config.requireMfa) {
+        req.session.flash = { type: 'error', message: 'Two-factor authentication is required on this portal and cannot be disabled.' };
+        return res.redirect('/account');
+      }
       const { rows } = await query('SELECT totp_secret FROM users WHERE id = $1', [req.session.user.id]);
       const enc = rows[0].totp_secret;
       if (!enc || !authenticator.verify({ token: req.body.code, secret: decrypt(enc) })) {
@@ -85,6 +95,7 @@ router.post('/totp/disable',
         return res.redirect('/account');
       }
       await query('UPDATE users SET totp_secret = NULL WHERE id = $1', [req.session.user.id]);
+      req.session.user.mfa = false;
       await auditReq(req, 'account.totp_disabled', 'user', req.session.user.id);
       req.session.flash = { type: 'success', message: 'Two-factor authentication disabled.' };
       res.redirect('/account');

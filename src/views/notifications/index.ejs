@@ -1,0 +1,53 @@
+<%- include('../partials/head', { title }) %>
+<div class="page-head">
+  <div><h1>Notifications</h1><p class="sub">Per-organization email (SMTP) and webhook delivery.</p></div>
+  <form class="inline" method="post" action="/notifications/test">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <button class="btn" type="submit">Send test</button>
+  </form>
+</div>
+
+<form method="post" action="/notifications" class="stack" style="max-width:560px">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+  <h2 style="margin-top:0">Events</h2>
+  <% events.forEach(([key, label]) => { %>
+    <label class="check"><input type="checkbox" name="event_<%= key %>" <%= enabledEvents.includes(key) ? 'checked' : '' %>> <%= label %></label>
+  <% }) %>
+
+  <h2>SMTP (leave host blank to use the platform default and the org contact address)</h2>
+  <label class="field">Host <input type="text" name="smtp_host" value="<%= smtp.host || '' %>"></label>
+  <div style="display:flex;gap:.75rem">
+    <label class="field" style="flex:1">Port <input type="text" name="smtp_port" value="<%= smtp.port || '587' %>"></label>
+    <label class="field" style="flex:2">Username <input type="text" name="smtp_user" value="<%= smtp.user || '' %>"></label>
+  </div>
+  <label class="field">Password <input type="password" name="smtp_pass" value="<%= smtp.pass || '' %>" autocomplete="off"></label>
+  <label class="field">From address <input type="text" name="smtp_from" value="<%= smtp.from || '' %>"></label>
+  <label class="field">Send to <input type="text" name="smtp_to" value="<%= smtp.to || '' %>" placeholder="ops@client.example"></label>
+
+  <h2>Webhook</h2>
+  <label class="field">POST URL (JSON payload: event, subject, message, timestamp)
+    <input type="text" name="webhook_url" value="<%= settings && settings.webhook_url ? settings.webhook_url : '' %>" placeholder="https://hooks.example.com/certportal">
+  </label>
+
+  <button class="btn primary" type="submit">Save settings</button>
+</form>
+
+<h2>Recent deliveries</h2>
+<table>
+  <thead><tr><th>When</th><th>Event</th><th>Channel</th><th>Subject</th><th>Result</th></tr></thead>
+  <tbody>
+  <% log.forEach(l => { %>
+    <tr>
+      <td class="dim mono"><%= new Date(l.created_at).toISOString().replace('T',' ').slice(0,19) %></td>
+      <td><%= l.event %></td>
+      <td><%= l.channel %></td>
+      <td class="dim"><%= l.subject %></td>
+      <td><span class="badge <%= l.ok ? 'green' : 'red' %>"><%= l.ok ? 'sent' : 'failed' %></span>
+        <% if (!l.ok && l.detail) { %><div class="dim" style="font-size:.78rem"><%= l.detail %></div><% } %></td>
+    </tr>
+  <% }) %>
+  <% if (!log.length) { %><tr><td colspan="5" class="empty">Nothing sent yet.</td></tr><% } %>
+  </tbody>
+</table>
+<%- include('../partials/tail') %>

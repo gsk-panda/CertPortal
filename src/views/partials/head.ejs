@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= title %> · CertPortal</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<div class="shell">
+  <nav class="sidebar">
+    <div class="brand">CertPortal<span class="dot">●</span></div>
+    <% if (user) { %>
+      <% if (user.role === 'platform_admin') { %>
+        <a class="nav <%= path.startsWith('/admin') ? 'active' : '' %>" href="/admin">Platform admin</a>
+      <% } %>
+      <% if (user.role !== 'platform_admin' || actingOrgId) { %>
+        <a class="nav <%= path.startsWith('/dashboard') ? 'active' : '' %>" href="/dashboard">Dashboard</a>
+        <a class="nav <%= path.startsWith('/certificates') ? 'active' : '' %>" href="/certificates">Certificates</a>
+        <a class="nav <%= path.startsWith('/domains') ? 'active' : '' %>" href="/domains">Domains</a>
+        <a class="nav <%= path.startsWith('/firewalls') ? 'active' : '' %>" href="/firewalls">Firewalls</a>
+        <a class="nav <%= path.startsWith('/agents') ? 'active' : '' %>" href="/agents">Agents</a>
+        <a class="nav <%= path.startsWith('/dns-providers') ? 'active' : '' %>" href="/dns-providers">DNS providers</a>
+        <a class="nav <%= path.startsWith('/users') ? 'active' : '' %>" href="/users">Users</a>
+        <a class="nav <%= path.startsWith('/notifications') ? 'active' : '' %>" href="/notifications">Notifications</a>
+        <% if (billingEnabled) { %><a class="nav <%= path.startsWith('/billing') ? 'active' : '' %>" href="/billing">Billing</a><% } %>
+        <a class="nav <%= path.startsWith('/audit') ? 'active' : '' %>" href="/audit">Audit log</a>
+      <% } %>
+      <div class="spacer"></div>
+      <% if (user.role === 'platform_admin' && actingOrgId && typeof currentOrg !== 'undefined' && currentOrg) { %>
+        <form method="post" action="/admin/orgs/close" class="inline" style="padding:0 .65rem .4rem">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <span class="badge blue">org: <%= currentOrg.name %></span>
+          <button class="btn small" type="submit">exit org</button>
+        </form>
+      <% } %>
+      <div class="whoami">
+        <div class="mail"><%= user.email %></div>
+        <div><%= user.role.replace('_',' ') %> · <a href="/account">account</a></div>
+        <form method="post" action="/logout" style="margin-top:.4rem">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn small" type="submit">Sign out</button>
+        </form>
+      </div>
+    <% } %>
+  </nav>
+  <main>
+  <% if (flash) { %><div class="flash <%= flash.type %>"><%= flash.message %></div><% } %>
+  <% if (acmeProduction) { %><div class="banner-warn">Let's Encrypt <strong>production</strong> directory is active — issuance counts against real rate limits.</div><% } %>

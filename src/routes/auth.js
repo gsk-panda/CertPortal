@@ -25,7 +25,7 @@ const loginLimiter = rateLimit({
 });
 
 function sessionUser(u) {
-  return { id: u.id, email: u.email, role: u.role, orgId: u.org_id };
+  return { id: u.id, email: u.email, role: u.role, orgId: u.org_id, mfa: !!u.totp_secret };
 }
 
 router.get('/login', (req, res) => {
