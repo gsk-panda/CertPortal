@@ -14,16 +14,18 @@
   <p style="font-size:.85rem">Then open PowerShell as administrator in the folder you saved it to and run this. It installs and
   starts the <span class="mono">CertPortal Agent</span> Windows service and writes an install log next to the MSI.</p>
   <div class="record-box" data-copy>msiexec /i certportal-agent.msi CONTROL_PLANE_URL=<%= controlPlaneUrl %> ENROLL_TOKEN=<%= newAgent.token %> AGENT_NAME="<%= newAgent.name %>" /qb /l*v certportal-agent-install.log</div>
-  <p style="font-size:.85rem;color:var(--text-dim)">When it's running, the Start menu shortcut <strong>CertPortal Agent Status</strong>
-  shows whether it's connected.</p>
+  <p style="font-size:.85rem;color:var(--text-dim)">When it's running, open <strong>CertPortal Agent Status</strong> from the Start menu.
+  It shows whether the agent is connected, and <strong>Add or manage firewalls</strong> is where you add your firewalls.</p>
   <h4>Linux (Docker)</h4>
   <div class="record-box" data-copy>docker run -d --name certportal-agent --restart unless-stopped \
   -e CONTROL_PLANE_URL=<%= controlPlaneUrl %> \
   -e ENROLL_TOKEN=<%= newAgent.token %> \
   -e AGENT_NAME="<%= newAgent.name %>" \
+  -p 127.0.0.1:47801:47801 \
   -v certportal-agent:/data \
   certportal/agent:latest</div>
-  <p style="font-size:.85rem;color:var(--text-dim)">After it enrolls, assign firewalls to it from the firewall's edit page.</p>
+  <p style="font-size:.85rem;color:var(--text-dim)">Then open <span class="mono">http://127.0.0.1:47801/firewalls</span> on the Docker host
+  to add your firewalls. The page is published on that host's loopback only.</p>
 </div>
 <% } %>
 
@@ -41,25 +43,27 @@
       <td><%= a.firewall_count %></td>
       <td class="dim"><%= a.last_seen ? new Date(a.last_seen).toISOString().slice(0,16).replace('T',' ') : 'never' %></td>
       <td>
-        <form class="inline" method="post" action="/agents/<%= a.id %>/delete" data-confirm="Delete agent <%= a.name %>? Its firewalls revert to direct connection.">
+        <form class="inline" method="post" action="/agents/<%= a.id %>/delete" data-confirm="Delete agent <%= a.name %>? Its <%= a.firewall_count %> firewall(s) stay listed but can't be reached until you add them again from another agent.">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <button class="btn small danger" type="submit">Delete</button>
         </form>
       </td>
     </tr>
   <% }) %>
-  <% if (!agents.length) { %><tr><td colspan="6" class="empty">No agents yet. Add one to manage firewalls that CertPortal can't reach directly.</td></tr><% } %>
+  <% if (!agents.length) { %><tr><td colspan="6" class="empty">No agents yet. CertPortal reaches your firewalls through an agent, so add one first.</td></tr><% } %>
   </tbody>
 </table>
 
 <h2>Install the agent</h2>
-<p style="font-size:.9rem">The agent runs inside your network and reaches your firewalls over the LAN. Create an agent below to get its
-one-time enrollment token and the exact install command.</p>
+<p style="font-size:.9rem">The agent runs inside your network and reaches your firewalls over the LAN. It also keeps each firewall's
+API key, so firewall logins never leave your network. Create an agent below to get its one-time enrollment token and the exact
+install command, then add firewalls from the agent's own page.</p>
 <ul style="font-size:.9rem">
   <li><strong>Windows:</strong> <a href="<%= agentMsiUrl %>">Download certportal-agent.msi</a> (Windows 10/11 or Server 2016+, 64-bit), then run
   <span class="mono">msiexec /i certportal-agent.msi CONTROL_PLANE_URL=<%= controlPlaneUrl %> ENROLL_TOKEN=&lt;token&gt; AGENT_NAME="&lt;name&gt;" /qb</span> as administrator.
   To update, run the new MSI; the agent keeps its enrollment. To remove it, uninstall <em>CertPortal Agent</em> in Settings → Apps.</li>
-  <li><strong>Linux:</strong> run the <span class="mono">certportal/agent</span> Docker image (command shown when you create the agent).</li>
+  <li><strong>Linux:</strong> run the <span class="mono">certportal/agent</span> Docker image (command shown when you create the agent), then open
+  <span class="mono">http://127.0.0.1:47801/firewalls</span> on that host.</li>
 </ul>
 
 <h2>Add agent</h2>

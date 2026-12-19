@@ -16,8 +16,13 @@
  *   AGENT_CONFIG_FILE   JSON file holding any of these keys (default <data dir>/config.json)
  *   CONTROL_PLANE_INSECURE  "true" to skip TLS verify to the control plane (self-signed)
  *   FIREWALL_CA_BUNDLE  PEM to authenticate firewall mgmt certs (verify_tls)
- *   AGENT_STATUS_PORT   local status page on 127.0.0.1 (default 47801 on Windows,
- *                       off elsewhere; "off" disables)
+ *   AGENT_STATUS_PORT   local status + firewall setup page on 127.0.0.1 (default
+ *                       47801; "off" disables, which also disables adding firewalls)
+ *   AGENT_STATUS_BIND   address the page listens on (default 127.0.0.1; the Docker
+ *                       image uses 0.0.0.0 and is published on the host's loopback)
+ *
+ * Firewall API keys are generated and kept here, never in CertPortal: see
+ * keystore.js and the setup page in setup.js.
  *
  * The data dir is /data (docker volume) or %ProgramData%\CertPortal\Agent on
  * Windows, where the MSI writes config.json via `certportal-agent configure`.
@@ -44,7 +49,7 @@ const DATA_DIR = IS_WINDOWS
   : '/data';
 const CONFIG_FILE = process.env.AGENT_CONFIG_FILE || path.join(DATA_DIR, 'config.json');
 const CONFIG_KEYS = ['CONTROL_PLANE_URL', 'ENROLL_TOKEN', 'AGENT_NAME', 'AGENT_STATE_FILE',
-  'CONTROL_PLANE_INSECURE', 'FIREWALL_CA_BUNDLE', 'AGENT_STATUS_PORT'];
+  'CONTROL_PLANE_INSECURE', 'FIREWALL_CA_BUNDLE', 'AGENT_STATUS_PORT', 'AGENT_STATUS_BIND'];
 
 function readJson(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
@@ -179,7 +184,7 @@ function forgetEnrollToken() {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function statusPort() {
-  const v = String(process.env.AGENT_STATUS_PORT ?? (IS_WINDOWS ? '47801' : 'off')).toLowerCase();
+  const v = String(process.env.AGENT_STATUS_PORT ?? '47801').toLowerCase();
   const port = parseInt(v, 10);
   return v === 'off' || !(port > 0) ? null : port;
 }
@@ -204,9 +209,18 @@ function agent() {
 
   const { executeOp } = require('../src/services/panos/ops');
   const { createStatus, startStatusServer } = require('./status');
+  const { createSetup } = require('./setup');
+  const { createKeystore } = require('./keystore');
+  const keystore = createKeystore(path.dirname(STATE_FILE));
   const status = createStatus({ version: VERSION, controlPlane: CONTROL_PLANE, agentName: process.env.AGENT_NAME || null });
+  const refreshCount = () => { try { status.set({ firewallCount: keystore.list().length }); } catch { /* unreadable store */ } };
+  refreshCount();
+  let bearer = null; // set once enrolled
   const port = statusPort();
-  if (port) startStatusServer(status, port);
+  if (port) {
+    const setup = createSetup({ port, actions: setupActions() });
+    startStatusServer(status, port, { setup, bind: process.env.AGENT_STATUS_BIND || '127.0.0.1' });
+  }
 
   // With a status page, stay up on a fatal error so the page can say what went
   // wrong (and the service doesn't restart-loop on a bad token); otherwise exit.
@@ -239,6 +253,122 @@ function agent() {
       });
       return res;
     } finally { clearTimeout(t); }
+  }
+
+  // --- firewall setup (local page) ------------------------------------------
+
+  async function portal(pathname, opts = {}) {
+    if (!bearer) throw new Error('The agent is not connected to CertPortal yet. Check the status page and try again.');
+    let res;
+    try {
+      res = await api(pathname, { ...opts, auth: bearer });
+    } catch (err) {
+      throw new Error(`Can't reach CertPortal: ${err.cause?.message || err.message}`);
+    }
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || `CertPortal returned HTTP ${res.status}`);
+    return body;
+  }
+
+  const normalizeMgmt = (a) => String(a || '').trim().replace(/^\w+:\/\//i, '').replace(/\/+$/, '');
+
+  // keygen + a read-only check, both over the LAN; the password goes nowhere else
+  async function connect({ mgmtAddress, username, password, verifyTls }) {
+    if (!mgmtAddress || !/^[a-zA-Z0-9.:\-\[\]]+$/.test(mgmtAddress)) throw new Error('Enter the management address as a host name or IP (optionally host:port).');
+    if (!username || !password) throw new Error('Enter the admin username and password.');
+    let key;
+    try {
+      ({ key } = await executeOp({ op: 'keygen', mgmtAddress, verifyTls, params: { username, password } }));
+    } catch (err) {
+      throw new Error(`Couldn't sign in to ${mgmtAddress}: ${err.message}`);
+    }
+    const { info, ha } = await executeOp({ op: 'system_info', mgmtAddress, verifyTls, apiKey: key });
+    return { key, info, ha };
+  }
+
+  const summary = (info) => `${info.hostname} (${info.model || 'PAN-OS'} ${info.swVersion}, S/N ${info.serial})`;
+
+  function setupActions() {
+    return {
+      async listFirewalls() {
+        const { firewalls } = await portal('/api/agent/firewalls');
+        // the portal is the source of truth: drop keys for firewalls deleted there
+        const ids = new Set(firewalls.map((f) => f.id));
+        for (const local of keystore.list()) if (!ids.has(local.id)) keystore.remove(local.id);
+        refreshCount();
+        return firewalls.map((f) => ({ ...f, hasKey: keystore.has(f.id) }));
+      },
+
+      async addFirewall({ name, mgmtAddress, username, password, verifyTls }) {
+        name = String(name || '').trim();
+        mgmtAddress = normalizeMgmt(mgmtAddress);
+        if (!name) throw new Error('Enter a name for the firewall.');
+        await portal('/api/agent/firewalls/check', { method: 'POST', body: { name, mgmtAddress } });
+        const { key, info, ha } = await connect({ mgmtAddress, username, password, verifyTls });
+        const fw = await portal('/api/agent/firewalls', {
+          method: 'POST',
+          body: {
+            name, mgmtAddress, verifyTls, apiUsername: username,
+            hostname: info.hostname, serial: info.serial, model: info.model, swVersion: info.swVersion,
+            haPeerAddress: ha && ha.enabled ? ha.peerAddress || null : null,
+          },
+        });
+        keystore.put(fw.id, { apiKey: key, name: fw.name, mgmtAddress, apiUsername: username });
+        refreshCount();
+        console.log(`[agent] firewall ${fw.name} (${fw.id}) ${fw.reattached ? 'reconnected' : 'added'}; key stored locally`);
+        return { ...fw, summary: summary(info) };
+      },
+
+      async updateLogin(firewallId, { username, password }) {
+        const { firewalls } = await portal('/api/agent/firewalls');
+        const fw = firewalls.find((f) => f.id === firewallId);
+        if (!fw) throw new Error('That firewall is no longer assigned to this agent.');
+        const { key, info } = await connect({ mgmtAddress: fw.mgmt_address, username, password, verifyTls: fw.verify_tls });
+        keystore.put(fw.id, { apiKey: key, name: fw.name, mgmtAddress: fw.mgmt_address, apiUsername: username });
+        await portal(`/api/agent/firewalls/${fw.id}/connected`, {
+          method: 'POST',
+          body: { apiUsername: username, hostname: info.hostname, serial: info.serial, swVersion: info.swVersion },
+        });
+        refreshCount();
+        console.log(`[agent] firewall ${fw.name} (${fw.id}) login updated; key stored locally`);
+        return { name: fw.name, summary: summary(info) };
+      },
+    };
+  }
+
+  // --- jobs ------------------------------------------------------------------
+
+  /**
+   * Run a job. Firewall jobs carry the firewall id; the API key comes from the
+   * local keystore. A portal that still holds a key from before keys moved to
+   * agents sends it once: the agent keeps it and reports keyStored so the
+   * portal can delete its copy.
+   */
+  async function runJob(job) {
+    const p = job.payload || {};
+    if (job.op === 'forget') {
+      if (p.firewallId) keystore.remove(p.firewallId);
+      refreshCount();
+      return { forgotten: true };
+    }
+    let apiKey = null;
+    if (p.firewallId) {
+      apiKey = keystore.getKey(p.firewallId);
+      if (!apiKey && p.apiKey) {
+        keystore.put(p.firewallId, { apiKey: p.apiKey, name: p.firewallName, mgmtAddress: p.mgmtAddress, apiUsername: p.apiUsername });
+        apiKey = p.apiKey;
+        refreshCount();
+        console.log(`[agent] took over the API key for firewall ${p.firewallName || p.firewallId}`);
+      }
+      if (!apiKey) {
+        throw new Error(`This agent has no API key for ${p.firewallName || 'this firewall'}. `
+          + 'Open the agent\'s firewall page on the machine running it and enter the admin login.');
+      }
+    } else {
+      apiKey = p.apiKey || null;
+    }
+    const result = await executeOp({ ...p, apiKey });
+    return p.firewallId ? { ...result, keyStored: keystore.has(p.firewallId) } : result;
   }
 
   // Network errors and 5xx are retried (the host may boot before its network is
@@ -277,7 +407,7 @@ function agent() {
     }
   }
 
-  async function runOnce(bearer) {
+  async function runOnce() {
     // long-poll for a job
     let res;
     try {
@@ -295,7 +425,7 @@ function agent() {
     console.log(`[agent] job ${job.id} op=${job.op}`);
     let outcome;
     try {
-      const result = await executeOp(job.payload);
+      const result = await runJob(job);
       outcome = { status: 'done', result };
     } catch (err) {
       outcome = { status: 'failed', error: err.message };
@@ -308,14 +438,14 @@ function agent() {
   async function main() {
     let creds = readJson(STATE_FILE);
     if (!creds) creds = await enroll();
-    const bearer = `${creds.agentId}.${creds.agentSecret}`;
+    bearer = `${creds.agentId}.${creds.agentSecret}`;
     status.set({ phase: 'running', agentId: creds.agentId });
     console.log(`[agent] CertPortal agent ${VERSION} → ${CONTROL_PLANE} (agent ${creds.agentId})`);
 
     let backoff = 1000;
     for (;;) {
       try {
-        await runOnce(bearer);
+        await runOnce();
         backoff = 1000; // reset on success
       } catch (err) {
         if (err.reauth) return fatal('CertPortal rejected this agent\'s credentials (was it deleted in the portal?). Reinstall with a new enrollment token.');

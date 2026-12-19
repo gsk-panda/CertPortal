@@ -87,11 +87,12 @@ Recommended setup:
 
 - Create a **dedicated** administrator (Device → Administrators) with
   **Role = Superuser**, used only by CertPortal. Do not reuse an interactive
-  admin login. Onboard it in CertPortal with username/password once — the app
-  calls `type=keygen` and stores only the encrypted API key; the password is
-  never saved.
-- The key is encrypted at rest and every action is in the audit log, so a
-  dedicated automation Superuser is the standard trade-off for cert automation.
+  admin login. Enter its username/password once on the agent's local firewall
+  page — the agent calls `type=keygen` over the LAN and keeps the API key on
+  its own machine; neither the key nor the password reaches CertPortal.
+- The key stays inside the customer network and every action is in the audit
+  log, so a dedicated automation Superuser is the standard trade-off for cert
+  automation.
 - Commit scope: if other admins work on the box, enable **partial commit
   scoped to the API user** on the firewall entry in CertPortal so only its own
   changes are committed.
@@ -102,7 +103,7 @@ Diagnosing role errors:
 |---|---|---|
 | Test: *"not authorized for user role"* | Role lacks XML API Operational Requests | Grant it, or use Superuser |
 | Deploy: *"You need superuser privileges to do that"* | Account is not a Superuser | Set the account's role to Superuser and commit |
-| Test/Deploy: *"Invalid Credential"* | Wrong/mangled API key, or key from a different device | Re-key via username/password in CertPortal |
+| Test/Deploy: *"Invalid Credential"* | Wrong/mangled API key, or key from a different device | **Update login** on the agent's firewall page |
 
 ## CNAME delegation zone setup (acme-dns pattern)
 
@@ -148,8 +149,9 @@ delegation there; the built-in responder simply removes that dependency.
   are idempotent).
 - A database backup is only useful together with the `MASTER_KEK` in use when
   it was taken — store the KEK in a secret manager, separately from the dumps.
-- Private keys, firewall API keys, DNS credentials, TOTP seeds and ACME account
-  keys are all encrypted in the dump; everything else is plaintext.
+- Private keys, DNS credentials, TOTP seeds and ACME account keys are all
+  encrypted in the dump; everything else is plaintext. Firewall API keys are
+  not in it: they live on the agents.
 - The `session` table can be excluded (`--exclude-table-data session`).
 
 ## Mock mode & tests

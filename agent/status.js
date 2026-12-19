@@ -2,11 +2,13 @@
 
 /**
  * Local status page for the agent: http://127.0.0.1:<port>/ (HTML, refreshes
- * itself) and /status.json. Bound to loopback only and read-only; it shows
- * no secrets. On Windows the MSI adds a Start menu shortcut to it.
+ * itself) and /status.json, plus the firewall setup page at /firewalls
+ * (setup.js). Bound to loopback; the status part is read-only and shows no
+ * secrets. On Windows the MSI adds a Start menu shortcut to it.
  */
 
 const http = require('http');
+const { STYLES, esc } = require('./ui');
 
 const CONNECTED_WITHIN_MS = 90 * 1000; // a long-poll returns at least every ~35s
 
@@ -22,6 +24,7 @@ function createStatus(info) {
     jobsDone: 0,
     jobsFailed: 0,
     lastJob: null,
+    firewallCount: null,     // firewalls whose API key this agent holds
   };
 
   return {
@@ -39,8 +42,6 @@ function createStatus(info) {
     },
   };
 }
-
-const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function ago(iso) {
   if (!iso) return 'never';
@@ -70,6 +71,7 @@ function page(s) {
     ['Jobs', `${s.jobsDone} done, ${s.jobsFailed} failed`],
     ['Last job', job],
     ['Last error', s.lastError ? `${esc(s.lastError)}, ${ago(s.lastErrorAt)}` : 'none'],
+    ['Firewalls', s.firewallCount == null ? '—' : `${s.firewallCount} stored on this machine`],
     ['Running since', ago(s.startedAt)],
   ].map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('');
 
@@ -78,22 +80,11 @@ function page(s) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="refresh" content="5">
 <title>CertPortal Agent — ${esc(title)}</title>
-<style>
-  :root { --bg:#f6f7f9; --card:#fff; --text:#1c2230; --dim:#6b7280; --line:#e5e7eb; --ok:#15803d; --warn:#b45309; --bad:#b91c1c; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#0f1115; --card:#181b22; --text:#e6e8ee; --dim:#9aa3b2; --line:#2a2f3a; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; } }
-  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, "Segoe UI", sans-serif; }
-  main { max-width:640px; margin:40px auto; padding:0 16px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px 24px; }
-  h1 { font-size:14px; font-weight:600; color:var(--dim); margin:0 0 12px; letter-spacing:.02em; }
+<style>${STYLES}
   .state { display:flex; align-items:center; gap:10px; font-size:22px; font-weight:650; }
   .dot { width:12px; height:12px; border-radius:50%; background:var(--${tone}); box-shadow:0 0 0 4px color-mix(in srgb, var(--${tone}) 20%, transparent); }
   .detail { color:var(--dim); margin:4px 0 16px 22px; }
-  table { width:100%; border-collapse:collapse; }
-  th, td { text-align:left; padding:8px 0; border-top:1px solid var(--line); vertical-align:top; }
-  th { width:130px; color:var(--dim); font-weight:500; }
-  .mono { font-family:ui-monospace, Consolas, monospace; font-size:13px; }
-  .dim { color:var(--dim); font-size:13px; }
-  footer { color:var(--dim); font-size:12px; margin-top:12px; }
+  .setup { display:inline-block; margin-top:14px; font-weight:600; }
 </style></head>
 <body><main>
   <div class="card">
@@ -101,18 +92,30 @@ function page(s) {
     <div class="state"><span class="dot"></span>${esc(title)}</div>
     <div class="detail">${esc(detail)}</div>
     <table>${rows}</table>
+    <a class="setup" href="/firewalls">Add or manage firewalls →</a>
   </div>
   <footer>Updates every 5 seconds. Shown only on this machine.</footer>
 </main></body></html>`;
 }
 
-// Loopback only. The Host check stops a web page from reading this through
-// DNS rebinding; there is nothing to change here, only to read.
-function startStatusServer(status, port) {
+// Loopback only (AGENT_STATUS_BIND may widen it inside a container, where the
+// host publishes it on its own loopback). The Host check stops a web page from
+// reading this through DNS rebinding; the setup page adds its own protection
+// for the forms that change things.
+function startStatusServer(status, port, { setup = null, bind = '127.0.0.1' } = {}) {
   const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
   const server = http.createServer((req, res) => {
     const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY' };
     if (!allowedHosts.has(String(req.headers.host).toLowerCase())) { res.writeHead(403, headers); return res.end(); }
+    if (setup && /^\/firewalls(\/|$|\?)/.test(req.url)) {
+      return setup.handle(req, res, { ...headers, 'referrer-policy': 'no-referrer' }).then((handled) => {
+        if (!handled) { res.writeHead(404, headers); res.end(); }
+      }).catch((err) => {
+        console.warn(`[agent] setup page: ${err.message}`);
+        if (!res.headersSent) res.writeHead(500, headers);
+        res.end();
+      });
+    }
     if (req.method !== 'GET') { res.writeHead(405, headers); return res.end(); }
     const s = status.snapshot();
     if (req.url === '/status.json') {
@@ -126,7 +129,7 @@ function startStatusServer(status, port) {
     res.writeHead(404, headers); res.end();
   });
   server.on('error', (err) => console.warn(`[agent] status page unavailable on 127.0.0.1:${port}: ${err.message}`));
-  server.listen(port, '127.0.0.1', () => console.log(`[agent] status page at http://127.0.0.1:${port}/`));
+  server.listen(port, bind, () => console.log(`[agent] status page at http://127.0.0.1:${port}/`));
   server.unref();
   return server;
 }

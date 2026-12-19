@@ -139,34 +139,42 @@ Deleting a domain deletes its certificates and their deployment links.
 
 ## 6. Firewalls
 
-**Add firewall:**
+CertPortal reaches every firewall through an **agent** installed inside the
+customer's network (see *Agents*). The agent also **holds each firewall's API
+key**: you type the firewall login on the agent's own page, the agent creates
+the key over the LAN and keeps it on that machine. CertPortal never asks for
+or stores a firewall key or password, and firewalls need no inbound access
+from the internet.
+
+**Add a firewall** — on the machine running the agent, open **CertPortal
+Agent Status** (Start menu) or `http://127.0.0.1:47801/firewalls`, choose
+**Add or manage firewalls**, and enter:
 
 | Field | Meaning |
 |---|---|
-| Display name | Label within the org |
-| Management address | Hostname/IP (optionally `host:port`) of the PAN-OS management interface — the portal must be able to reach it. **Always connected over HTTPS**; any scheme you type is ignored. |
-| **API key** | Paste an existing PAN-OS API key, **or** |
-| **Username + password** | Used exactly once to call the PAN-OS `keygen` API; only the resulting key is stored (encrypted). The password is never saved. |
-| HA peer address | Optional. The portal deploys to *this* member; PAN-OS config sync carries the certificate to the peer. Deploy logs state this explicitly. |
-| Verify TLS certificate | **On** by default. Turn off only for self-signed management certs — a yellow badge flags firewalls running unverified. |
-| Partial commit | Commits only the API user's changes, so other admins' uncommitted work is untouched. Recommended on shared boxes. |
+| Name | Label within the org |
+| Management address | Hostname/IP (optionally `host:port`) of the PAN-OS management interface, as the agent reaches it on the LAN. **Always HTTPS.** |
+| Admin username + password | Used once to call the PAN-OS `keygen` API. The resulting key stays on the agent (encrypted in its locked-down data folder); the password is never saved. |
+| Verify TLS certificate | Off by default because most management interfaces use the self-signed certificate. Turn on when the management cert is trusted. |
 
-- **Test** — calls `show system info`, records hostname / serial / PAN-OS
-  version / HA state, and sets the status badge (`ok`, `unreachable`,
-  `auth_failed`) plus "last seen".
+The agent tests the connection and registers the firewall, which then appears
+on the portal's Firewalls page. A firewall re-added with the same serial
+number (for example after replacing an agent) is reconnected, keeping its
+certificates and history. **Update login** on the agent page replaces the key
+when the admin's password or account changes.
+
+On the portal, **Edit** sets the display name, HA peer address and partial
+commit; **Test** calls `show system info` through the agent and records
+hostname / serial / PAN-OS version / HA state. Status badges: `ok`,
+`unreachable`, `login rejected` (re-enter the login on the agent),
+`login needed` (the agent has no key for it) and `no agent` (its agent was
+deleted). Deleting a firewall also deletes the agent's stored key.
+
 - **PAN-OS account:** importing a certificate keypair via the API requires the
   **Superuser** role — PAN-OS has no narrower privilege for private-key import.
-  Create a *dedicated* Superuser account used only by CertPortal (its key is
-  encrypted and all actions audited); don't reuse an interactive admin. A
-  connectivity test only needs operational-request rights, but deployment
-  (keypair import) needs Superuser. Details in the project README.
-
-**Whitelisting the portal's IP.** CertPortal connects outbound over HTTPS
-(TCP 443) from a single fixed address, shown in a callout on the Firewalls
-pages (for the hosted instance: `34.203.146.199`). If you restrict management
-access, permit that source. The **"How to allow this IP"** button opens
-step-by-step instructions for the management-interface permitted-IP list, the
-data-plane Interface Mgmt Profile + security policy case, and NAT setups.
+  Create a *dedicated* Superuser account used only by CertPortal; don't reuse an
+  interactive admin. A connectivity test only needs operational-request rights,
+  but deployment (keypair import) needs Superuser.
 
 ---
 
@@ -304,8 +312,8 @@ deployed anywhere) · `deployed` (live on all linked firewalls) · `renewing` ·
    CNAME delegation if you'd rather not share any.
 3. **Domains → Add** — enter the FQDN, create the verification TXT record,
    click **Verify** (plus the one-time CNAME if using delegation).
-4. **Firewalls → Add** — management address + credentials for keygen;
-   click **Test**.
+4. **Agents → Add**, install the agent in your network, then add each
+   firewall on the agent's page (address + admin login).
 5. **Certificates → New** — pick domain/wildcard/SANs, select firewalls,
    optionally bind an SSL/TLS profile and GP portal/gateway, set a validation
    endpoint, and issue.

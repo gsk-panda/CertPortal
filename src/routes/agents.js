@@ -50,8 +50,10 @@ router.post('/', requireOrgWrite,
 
 router.post('/:id/delete', requireOrgWrite, validateBody(z.object({ _csrf: z.string() })), async (req, res, next) => {
   try {
-    // detach firewalls back to direct mode, then remove the agent
-    await query('UPDATE firewalls SET agent_id = NULL WHERE agent_id = $1 AND org_id = $2', [req.params.id, req.orgId]);
+    // its firewalls stay (with their certificates and history) but can't be
+    // reached until they're re-added from another agent, which reconnects
+    // them by serial number
+    await query(`UPDATE firewalls SET agent_id = NULL, status = 'no_agent' WHERE agent_id = $1 AND org_id = $2`, [req.params.id, req.orgId]);
     const { rowCount } = await query('DELETE FROM agents WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
     if (rowCount) await auditReq(req, 'agent.deleted', 'agent', req.params.id);
     res.redirect('/agents');

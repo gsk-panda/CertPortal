@@ -15,6 +15,11 @@ COPY src/config.js ./src/config.js
 COPY src/services/panos ./src/services/panos
 COPY agent ./agent
 
+# Local status + firewall setup page. It listens on all interfaces inside the
+# container; publish it on the host's loopback only: -p 127.0.0.1:47801:47801
+ENV AGENT_STATUS_PORT=47801 AGENT_STATUS_BIND=0.0.0.0
+EXPOSE 47801
+
 USER node
 VOLUME ["/data"]
 CMD ["node", "agent/index.js"]
