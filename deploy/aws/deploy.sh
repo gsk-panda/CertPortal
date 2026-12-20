@@ -21,8 +21,9 @@ echo "deploying $NEW (previous $PREV)"
 
 "$APP_DIR/deploy/aws/render-env.sh"
 
-# Caddy reads its config from a mounted file, so a changed Caddyfile needs a reload
-up() { "${COMPOSE[@]}" up -d --build --remove-orphans; docker exec certportal-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile; }
+# Caddy mounts the Caddyfile as a single file. git replaces that file rather
+# than editing it, so the running container keeps the old copy until restarted.
+up() { "${COMPOSE[@]}" up -d --build --remove-orphans; docker restart certportal-caddy-1 >/dev/null; }
 healthy() {
   for _ in $(seq 1 30); do
     s=$(docker inspect -f '{{.State.Health.Status}}' certportal-app-1 2>/dev/null || echo none)
