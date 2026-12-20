@@ -1,0 +1,94 @@
+<%- include('../partials/head', { title }) %>
+<% const d = (v) => v ? new Date(v).toISOString().slice(0, 10) : '—'; %>
+<% const lim = (v) => v === null || v === undefined ? 'unlimited' : v; %>
+<% if (!enabled) { %>
+  <div class="flash error">Licenses can't be issued: <span class="mono">LICENSE_SIGNING_KEY</span> is not set on this server.</div>
+<% } %>
+
+<% if (!lic) { %>
+<div class="page-head">
+  <div>
+    <h1>Self-hosted licenses</h1>
+    <p class="sub">Licenses for customers who run FirewallCerts at their own site.</p>
+  </div>
+  <a class="btn" href="/admin">Platform admin</a>
+</div>
+
+<table>
+  <thead><tr><th>Customer</th><th>Status</th><th>Type</th><th>Paid through</th><th>In use</th><th>Last check-in</th></tr></thead>
+  <tbody>
+  <% licenses.forEach(l => { const u = l.usage || {}; %>
+    <tr>
+      <td><a href="/admin/licenses/<%= l.id %>"><strong><%= l.customer %></strong></a><div class="dim"><%= l.plan %></div></td>
+      <td><span class="badge <%= l.status === 'active' ? 'green' : 'red' %>"><%= l.status %></span></td>
+      <td><%= l.offline ? 'offline' : 'online' %></td>
+      <td><%= d(l.paid_through) %></td>
+      <td class="dim"><%= l.usage ? `${u.firewalls ?? 0} / ${lim(l.limits.firewalls)} firewalls · ${u.certificates ?? 0} certs` : '—' %></td>
+      <td class="dim"><%= l.last_seen_at ? `${d(l.last_seen_at)} · v${l.version || '?'}${l.instances > 1 ? ` · ${l.instances} installs` : ''}` : (l.offline ? 'never (offline)' : 'not yet') %></td>
+    </tr>
+  <% }) %>
+  <% if (!licenses.length) { %><tr><td colspan="6" class="empty">No licenses yet.</td></tr><% } %>
+  </tbody>
+</table>
+
+<h2>New license</h2>
+<% } else { %>
+<div class="page-head">
+  <div>
+    <h1><%= lic.customer %></h1>
+    <p class="sub"><%= lic.plan %> · <%= lic.offline ? 'offline license' : 'checks in online' %> · <span class="badge <%= lic.status === 'active' ? 'green' : 'red' %>"><%= lic.status %></span></p>
+  </div>
+  <a class="btn" href="/admin/licenses">All licenses</a>
+</div>
+
+<h2>License to send the customer</h2>
+<% if (file) { %>
+  <p>The customer pastes this on the <strong>License</strong> page of their FirewallCerts, or uploads the file.
+  <% if (lic.offline) { %>It is good until <strong><%= d(expires) %></strong>; send a new one when they renew.
+  <% } else { %>Their install checks in every 6 hours and gets a new 30-day copy each time, up to <%= graceDays %> days past the paid-through date.<% } %></p>
+  <div class="record-box license" data-copy><%= file %></div>
+  <p><a class="btn" href="/admin/licenses/<%= lic.id %>/file">Download license file</a></p>
+<% } else { %>
+  <p>No file can be issued: the license is <%= lic.status %><%= lic.status === 'active' ? ' and past its paid-through date plus grace' : '' %>.
+  Installs keep their current copy until it expires, and existing certificates keep renewing.</p>
+<% } %>
+
+<h2>Installs using it</h2>
+<table>
+  <thead><tr><th>Install</th><th>Version</th><th>Firewalls</th><th>Domains</th><th>Certificates</th><th>Agents</th><th>Last check-in</th><th>From</th></tr></thead>
+  <tbody>
+  <% checkins.forEach(c => { const u = c.usage || {}; %>
+    <tr><td class="mono"><%= c.instance_id.slice(0, 8) %></td><td><%= c.version || '—' %></td>
+      <td><%= u.firewalls ?? '—' %></td><td><%= u.domains ?? '—' %></td><td><%= u.certificates ?? '—' %></td><td><%= u.agents ?? '—' %></td>
+      <td class="dim"><%= new Date(c.last_seen_at).toISOString().slice(0, 16).replace('T', ' ') %></td><td class="dim mono"><%= c.remote_ip || '' %></td></tr>
+  <% }) %>
+  <% if (!checkins.length) { %><tr><td colspan="8" class="empty"><%= lic.offline ? 'Offline licenses never check in.' : 'No check-ins yet.' %></td></tr><% } %>
+  </tbody>
+</table>
+
+<h2>Edit</h2>
+<% } %>
+
+<form method="post" action="/admin/licenses<%= lic ? '/' + lic.id : '' %>" class="stack">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <label class="field">Customer <input type="text" name="customer" required value="<%= lic ? lic.customer : '' %>"></label>
+  <label class="field">Contact email <input type="email" name="contact_email" value="<%= lic ? (lic.contact_email || '') : '' %>"></label>
+  <label class="field">Plan name <input type="text" name="plan" required value="<%= lic ? lic.plan : 'Self-hosted' %>"></label>
+  <label class="field">Paid through <input type="date" name="paid_through" required value="<%= lic ? d(lic.paid_through) : '' %>"></label>
+  <div class="limits">
+    <label class="field">Firewalls <input type="text" inputmode="numeric" name="limit_firewalls" placeholder="unlimited" value="<%= lic && lic.limits.firewalls !== null ? lic.limits.firewalls : '' %>"></label>
+    <label class="field">Domains <input type="text" inputmode="numeric" name="limit_domains" placeholder="unlimited" value="<%= lic && lic.limits.domains !== null ? lic.limits.domains : '' %>"></label>
+    <label class="field">Certificates <input type="text" inputmode="numeric" name="limit_certificates" placeholder="unlimited" value="<%= lic && lic.limits.certificates !== null ? lic.limits.certificates : '' %>"></label>
+  </div>
+  <label class="check"><input type="checkbox" name="offline" <%= lic && lic.offline ? 'checked' : '' %>> Offline license (never checks in; good until the paid-through date)</label>
+  <% if (lic) { %>
+  <label class="field">Status
+    <select name="status">
+      <% ['active', 'suspended', 'canceled'].forEach(s => { %><option <%= lic.status === s ? 'selected' : '' %>><%= s %></option><% }) %>
+    </select>
+  </label>
+  <% } %>
+  <label class="field">Notes <textarea name="notes" rows="3"><%= lic ? (lic.notes || '') : '' %></textarea></label>
+  <button class="btn primary" type="submit" <%= enabled ? '' : 'disabled' %>><%= lic ? 'Save' : 'Create license' %></button>
+</form>
+<%- include('../partials/tail') %>

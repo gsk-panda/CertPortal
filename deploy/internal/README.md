@@ -33,6 +33,8 @@ flowchart LR
   and stores no firewall keys or passwords. The management interface is never
   exposed publicly.
 - **Outbound egress to allow** from the Docker host:
+  - TCP 443 → `app.firewallcerts.com` (license check-in; not needed with an
+    offline license)
   - TCP 443 → `acme-v02.api.letsencrypt.org` (+ staging) and your DNS provider's
     API host (e.g. `api.cloudflare.com`)
   - UDP/TCP 53 → DNS (ownership + propagation checks)
@@ -119,6 +121,29 @@ requires Superuser to import a certificate keypair). Enter its username and
 password once on the agent's page — the agent calls keygen and keeps only the
 resulting key, in its `agent_data` volume. See the main README for the
 admin-account details.
+
+## License
+
+This kit runs FirewallCerts entirely on your network. The one thing it needs
+from FirewallCerts is a license.
+
+1. Sign in as the platform admin and open **License**.
+2. Paste the license you received (it starts with `FWC1.`) or choose the
+   `.lic` file, and save.
+
+Until a license is added, and after one expires, FirewallCerts keeps renewing
+and deploying the certificates it already manages but won't add new firewalls,
+domains or certificates.
+
+- **Online license (the usual kind):** every 6 hours the app sends the license,
+  this install's id, its version and how many firewalls, domains, certificates
+  and agents it has to `https://app.firewallcerts.com/api/license/checkin`, and
+  gets back a new copy good for 30 days. Nothing else is sent: no certificates,
+  keys, firewall addresses or logins. Allow outbound TCP 443 to
+  `app.firewallcerts.com` from the Docker host. If it can't get through, the
+  license keeps working until the date shown on the License page.
+- **Offline license (no outbound connection at all):** never checks in. It is
+  good until its end date; paste the renewed license before then.
 
 ## Backup
 

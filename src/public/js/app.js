@@ -73,3 +73,13 @@ if (banner) {
   };
   setInterval(poll, 4000);
 }
+
+// License page: load a chosen .lic file into the text box.
+document.querySelectorAll('input[data-license-file]').forEach((input) => {
+  input.addEventListener('change', () => {
+    const file = input.files && input.files[0];
+    const box = document.querySelector('textarea[data-license-text]');
+    if (!file || !box || file.size > 8000) return;
+    file.text().then((t) => { box.value = t.trim(); });
+  });
+});

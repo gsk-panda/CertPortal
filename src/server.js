@@ -22,6 +22,13 @@ async function main() {
     console.log(`[acme-dns] authoritative DNS responder for ${config.acmeDns.zone} on udp/${config.acmeDns.port}`);
   }
 
+  if (config.selfHosted) {
+    const lic = require('./services/license/client');
+    await lic.load();
+    lic.startLicenseChecks();
+    console.log(`[license] self-hosted; license ${lic.current().state}, checking in with ${config.license.serverUrl}`);
+  }
+
   const app = buildApp();
   const server = app.listen(config.port, () => {
     console.log(`[firewallcerts] listening on :${config.port} (${config.env})`);

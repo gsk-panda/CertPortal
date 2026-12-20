@@ -41,6 +41,7 @@ function buildApp() {
   // Agent machine API: token-authenticated, no cookies/CSRF; mounted before
   // the session/CSRF middleware. All traffic is agent-initiated (outbound).
   app.use('/api/agent', require('./routes/agentApi'));
+  if (!config.selfHosted) app.use('/api/license', require('./routes/licenseApi'));
 
   app.use('/static', express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
 
@@ -71,6 +72,18 @@ function buildApp() {
     res.locals.billingEnabled = config.billing.enabled;
     res.locals.signupEnabled = config.billing.enabled && config.billing.signupEnabled;
     res.locals.path = req.path;
+    res.locals.selfHosted = config.selfHosted;
+    res.locals.licenseBanner = null;
+    if (config.selfHosted && res.locals.user) {
+      const lic = require('./services/license/client').current();
+      const until = lic.payload ? lic.payload.expires.slice(0, 10) : '';
+      res.locals.licenseBanner = {
+        unlicensed: 'This install has no license yet. Add one to start adding firewalls and certificates.',
+        invalid: 'The license on this install is not valid. Existing certificates keep renewing; nothing new can be added.',
+        expired: `The license expired on ${until}. Existing certificates keep renewing; nothing new can be added until it is renewed.`,
+        expiring: `The license runs out on ${until}.${lic.payload && lic.payload.checkin ? ' Check that this install can reach FirewallCerts.' : ' Add the renewed license before then.'}`,
+      }[lic.state] || null;
+    }
     next();
   });
 
@@ -80,6 +93,7 @@ function buildApp() {
   app.use('/', require('./routes/auth'));
   app.use('/signup', require('./routes/signup'));
   app.use('/admin', requireAuth, requireRole('platform_admin'), require('./routes/admin'));
+  if (config.selfHosted) app.use('/license', requireAuth, requireRole('platform_admin'), require('./routes/license'));
 
   const { billingGate } = require('./middleware/billing');
   const tenant = [requireAuth, tenantScope];              // billing page: reachable when lapsed

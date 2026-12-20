@@ -244,6 +244,21 @@ production multi-tenant deployment; all are overridable where noted.
   errors (bad token, revoked credentials) keep the process up and show the
   error instead of exiting into a restart loop.
 
+## Self-hosted licensing
+- `SELF_HOSTED=true` runs the same app at a customer's site with no billing or
+  sign-up. A license from firewallcerts.com decides what can be added.
+- A license is a signed file (`FWC1.<payload>.<Ed25519 signature>`). The app
+  trusts the public keys in `src/services/license/keys.js`; only the hosted
+  portal holds the private key (`LICENSE_SIGNING_KEY`). Limits are counted
+  across the whole install, not per organization.
+- Online licenses check in every 6 hours and get a new copy good for 30 days,
+  never past paid-through + 14 days. Suspending or canceling only stops new
+  copies; there is no remote switch. Offline licenses run to paid-through.
+- A missing, invalid or expired license blocks adding firewalls, domains and
+  certificates. Renewing and deploying existing certificates never stops:
+  a lapsed bill must not become an outage.
+- Check-ins send the license, install id, version and counts only.
+
 ## Misc
 - Timestamps display as UTC ISO throughout (ops tool; local-time ambiguity is worse).
 - `users` deletion is hard delete; audit log rows persist (org/user ids kept as values).

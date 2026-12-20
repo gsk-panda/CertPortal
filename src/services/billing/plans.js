@@ -47,8 +47,9 @@ const UNRESTRICTED = {
   features: { monitoring: true, panovision: true, change_mgmt: true },
 };
 
-/** The plan an org is entitled to. Billing off => unrestricted. */
+/** The plan an org is entitled to. Self-hosted => the license; billing off => unrestricted. */
 function planForOrg(org) {
+  if (config.selfHosted) return require('../license/client').planFromLicense();
   if (!config.billing.enabled) return UNRESTRICTED;
   return PLANS[org && org.plan] || PLANS.trial;
 }

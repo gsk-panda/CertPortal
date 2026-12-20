@@ -9,6 +9,9 @@ const { validateBody } = require('../middleware/validate');
 
 const router = express.Router();
 
+// hosted portal: self-hosted licenses
+if (!require('../config').config.selfHosted) router.use('/licenses', require('./adminLicenses'));
+
 // Global dashboard: orgs + cert expiry overview
 router.get('/', async (req, res, next) => {
   try {

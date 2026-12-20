@@ -11,7 +11,7 @@ const agent = require('../services/agent/service');
 const { query } = require('../db/pool');
 const { audit } = require('../services/audit');
 const { planForOrg, withinLimit } = require('../services/billing/plans');
-const { inGoodStanding } = require('../services/billing/entitlements');
+const { inGoodStanding, countFor } = require('../services/billing/entitlements');
 const { config } = require('../config');
 
 const router = express.Router();
@@ -102,9 +102,13 @@ async function precheck(agentRow, { name, serial = null }) {
   }
   if (!reattach) {
     const plan = planForOrg(org);
-    const { rows } = await query('SELECT count(*)::int AS n FROM firewalls WHERE org_id = $1', [org.id]);
-    if (!withinLimit(plan, 'firewalls', rows[0].n)) {
-      return { status: 402, error: `Your ${plan.label} plan includes ${plan.limits.firewalls} firewall(s). Upgrade on the Billing page in FirewallCerts to add more.` };
+    if (!withinLimit(plan, 'firewalls', await countFor(plan, 'firewalls', org.id))) {
+      return {
+        status: 402,
+        error: config.selfHosted
+          ? require('../services/license/client').limitMessage('firewalls', plan)
+          : `Your ${plan.label} plan includes ${plan.limits.firewalls} firewall(s). Upgrade on the Billing page in FirewallCerts to add more.`,
+      };
     }
   }
   return { org, reattach };
