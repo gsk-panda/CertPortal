@@ -42,6 +42,10 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-firewallcerts@example.com}
+      # self-hosted licensing (see .env.example)
+      SELF_HOSTED: ${SELF_HOSTED:-false}
+      LICENSE_SERVER_URL: ${LICENSE_SERVER_URL:-https://app.firewallcerts.com}
+      LICENSE_SIGNING_KEY: ${LICENSE_SIGNING_KEY:-}
     ports:
       # loopback only: in production Caddy reaches the app over the compose network
       - "127.0.0.1:3000:3000"
