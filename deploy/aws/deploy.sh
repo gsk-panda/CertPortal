@@ -21,7 +21,8 @@ echo "deploying $NEW (previous $PREV)"
 
 "$APP_DIR/deploy/aws/render-env.sh"
 
-up() { "${COMPOSE[@]}" up -d --build --remove-orphans; }
+# Caddy reads its config from a mounted file, so a changed Caddyfile needs a reload
+up() { "${COMPOSE[@]}" up -d --build --remove-orphans; docker exec certportal-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile; }
 healthy() {
   for _ in $(seq 1 30); do
     s=$(docker inspect -f '{{.State.Health.Status}}' certportal-app-1 2>/dev/null || echo none)
