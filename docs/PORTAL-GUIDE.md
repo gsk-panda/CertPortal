@@ -9,6 +9,21 @@ This guide covers every page and option in the portal. It applies to the
 hosted instance at **https://certportal.azotech.net** (emails arrive from
 `noreply@azotech.net`).
 
+```mermaid
+flowchart LR
+  you(["Your team<br/>(browser, 2FA)"]) -- HTTPS --> cp["CertPortal"]
+  subgraph net["Your network"]
+    agent["CertPortal agent<br/>keeps firewall API keys"] -- LAN --> fw["Your firewalls"]
+  end
+  agent -- "outbound HTTPS only" --> cp
+  cp -- "certificates" --> le["Let's Encrypt"]
+  cp -- "DNS-01 records" --> dns["Your DNS provider"]
+```
+
+CertPortal never connects to your firewalls and never stores their logins or
+API keys. A small agent inside your network does that work: it connects out to
+CertPortal for jobs and talks to the firewalls over your LAN.
+
 ---
 
 ## 1. Accounts, roles, and signing in
@@ -16,7 +31,7 @@ hosted instance at **https://certportal.azotech.net** (emails arrive from
 | Role | Scope | Can do |
 |---|---|---|
 | **Platform Admin** | All organizations | Create/suspend orgs, open any org, view global dashboards and audit |
-| **Client Admin** | One organization | Manage users, DNS providers, domains, firewalls, certificates, notifications |
+| **Client Admin** | One organization | Manage users, DNS providers, domains, agents, firewalls, certificates, notifications |
 | **Client Viewer** | One organization | Read-only: see everything, change nothing |
 
 - There is **no self-service signup**. A Platform Admin creates each
@@ -25,10 +40,12 @@ hosted instance at **https://certportal.azotech.net** (emails arrive from
   passwords are never chosen by or shared with administrators.
 - **Forgot password** on the sign-in page emails a single-use reset link
   (valid 1 hour).
+- **Two-factor authentication is required.** The first time you sign in you're
+  taken to **My account** to set it up before anything else opens: scan the QR
+  code with any authenticator app and enter a code to confirm. After that,
+  every sign-in asks for a 6-digit code. 2FA can't be turned off.
 - **My account** (sidebar, bottom): change your password (12+ characters) and
-  enable **two-factor authentication** (TOTP). 2FA enrollment shows a QR code
-  for any authenticator app and requires a confirmation code before it
-  activates. Once enabled, sign-in asks for a 6-digit code.
+  see your 2FA status.
 
 ---
 
@@ -137,7 +154,31 @@ Deleting a domain deletes its certificates and their deployment links.
 
 ---
 
-## 6. Firewalls
+## 6. Agents and firewalls
+
+### Agents
+
+An agent is a small program you install on a Windows PC or server (or a
+Docker host) in the network where your firewalls are. It needs outbound HTTPS
+to CertPortal and LAN access to the firewalls' management interfaces; nothing
+is opened inbound.
+
+- **Agents → Add agent** — give it a name (e.g. the site). The page then shows
+  a one-time enrollment token and the exact install command: the Windows MSI
+  (**Download certportal-agent.msi**) or a `docker run` line. The token works
+  once: after the agent enrolls it gets its own long-lived credential.
+- The **Agents** table shows each agent's status (`awaiting enrollment` until
+  it's installed, then `active`), version, **Last seen** (its most recent
+  check-in; a running agent checks in at least every 30 seconds) and how many
+  firewalls it serves.
+- **Delete** removes the agent's access immediately. Its firewalls stay listed
+  (with certificates and history) as `no agent` until they're added again from
+  another agent, which reconnects them by serial number.
+- On the agent's machine, **CertPortal Agent Status** (Start menu) or
+  `http://127.0.0.1:47801/` shows whether it's connected and what it last did.
+
+### Firewalls
+
 
 CertPortal reaches every firewall through an **agent** installed inside the
 customer's network (see *Agents*). The agent also **holds each firewall's API
@@ -169,6 +210,9 @@ hostname / serial / PAN-OS version / HA state. Status badges: `ok`,
 `unreachable`, `login rejected` (re-enter the login on the agent),
 `login needed` (the agent has no key for it) and `no agent` (its agent was
 deleted). Deleting a firewall also deletes the agent's stored key.
+
+The portal's **Add firewall** button explains these steps; there is no form for
+firewall keys or passwords on the website.
 
 - **PAN-OS account:** importing a certificate keypair via the API requires the
   **Superuser** role — PAN-OS has no narrower privilege for private-key import.
@@ -300,20 +344,25 @@ deployed anywhere) · `deployed` (live on all linked firewalls) · `renewing` ·
 **Deployment:** `pending` · `importing` · `committing` · `validating` ·
 `deployed` · `failed`
 
-**Firewall:** `ok` · `unreachable` · `auth_failed` · `unknown` (never tested)
+**Firewall:** `ok` · `unreachable` · `login rejected` (re-enter the login on
+the agent) · `login needed` (the agent holds no key for it) · `no agent` (its
+agent was deleted) · `unknown` (never tested)
+
+**Agent:** `awaiting enrollment` · `active` (check **Last seen** to confirm
+it's still checking in)
 
 **Days-left badges:** green ≥ 15 · yellow 7–14 · red < 7
 
 ## Appendix B — Typical client onboarding (10 minutes)
 
-1. Sign in with the credentials your Platform Admin provided; change your
-   password; enable 2FA.
+1. Accept the emailed invitation, set your password, and set up 2FA (required).
 2. **DNS providers → Add** — Cloudflare/Route53/Azure/GoDaddy credentials, or
    CNAME delegation if you'd rather not share any.
 3. **Domains → Add** — enter the FQDN, create the verification TXT record,
    click **Verify** (plus the one-time CNAME if using delegation).
-4. **Agents → Add**, install the agent in your network, then add each
-   firewall on the agent's page (address + admin login).
+4. **Agents → Add agent**, install it in your network with the command shown,
+   then on that machine open **CertPortal Agent Status → Add or manage
+   firewalls** and add each firewall (address + dedicated Superuser login).
 5. **Certificates → New** — pick domain/wildcard/SANs, select firewalls,
    optionally bind an SSL/TLS profile and GP portal/gateway, set a validation
    endpoint, and issue.

@@ -2,13 +2,16 @@
 #
 #   cd deploy/internal
 #   cp .env.internal.example .env   # then fill in secrets
-#   docker compose up -d --build
+#   docker compose up -d --build    # portal
+#   # in the portal: Agents -> Add agent, copy the token into ENROLL_TOKEN in .env
+#   docker compose --profile agent up -d --build   # agent
+#   # then on this host: http://127.0.0.1:47801/firewalls to add firewalls
 #
 # Security posture:
 #   * No inbound from the internet. Only Caddy's 80/443 are published, for
-#     internal users on the LAN.
-#   * The firewall management API is reached over the LAN (outbound from this
-#     host) — never exposed to the internet, no API key ever leaves the premises.
+#     internal users on the LAN; the agent's page is on this host's loopback.
+#   * The agent reaches the firewall management API over the LAN and keeps its
+#     API key in the agent_data volume; the app never connects to a firewall.
 #   * Outbound the host needs: 443 to Let's Encrypt + your DNS provider API,
 #     and 53 for DNS lookups. Nothing else.
 #   * Portal served over HTTPS with Caddy's internal CA (self-signed).
@@ -47,18 +50,36 @@ services:
       COOKIE_SECURE: "true"
       # No CNAME-delegation responder on-prem (using a DNS provider API) => no inbound 53
       ACME_DNS_PORT: "0"
-      # Optional: authenticate the firewall mgmt cert (recommended). Mount the
-      # PEM under ./ca and point at it here.
-      FIREWALL_CA_BUNDLE: ${FIREWALL_CA_BUNDLE:-}
       # Optional internal SMTP relay for notifications / password resets
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-25}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-certportal@corp.example}
+    # app is NOT published to the host — only Caddy and the agent can reach it
+    restart: unless-stopped
+
+  # The agent talks to the firewalls and holds their API keys. Started
+  # separately (profile "agent") once you have its enrollment token.
+  agent:
+    profiles: ["agent"]
+    build:
+      context: ../..
+      dockerfile: agent/Dockerfile
+    depends_on:
+      - app
+    environment:
+      CONTROL_PLANE_URL: http://app:3000
+      ENROLL_TOKEN: ${ENROLL_TOKEN:-}
+      AGENT_NAME: ${AGENT_NAME:-on-prem}
+      # Optional: authenticate the firewall mgmt cert (recommended). Mount the
+      # PEM under ./ca and point at it here.
+      FIREWALL_CA_BUNDLE: ${FIREWALL_CA_BUNDLE:-}
+    ports:
+      - "127.0.0.1:47801:47801"   # status + add-firewall page, this host only
     volumes:
-      - ./ca:/ca:ro          # optional firewall mgmt CA / cert bundle
-    # app is NOT published to the host — only Caddy can reach it
+      - agent_data:/data           # agent credentials + firewall API keys
+      - ./ca:/ca:ro                # optional firewall mgmt CA / cert bundle
     restart: unless-stopped
 
   caddy:
@@ -80,3 +101,4 @@ volumes:
   pgdata:
   caddy_data:
   caddy_config:
+  agent_data:

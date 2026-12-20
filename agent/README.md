@@ -6,24 +6,53 @@ inbound access to the network or the firewall**.
 
 ## How it works
 
-```
-   Customer network                         CertPortal control plane (cloud)
- ┌────────────────────┐   outbound HTTPS   ┌──────────────────────────────┐
- │  agent container    │ ─────────────────►│  /api/agent/enroll           │
- │   • enrolls once     │  (agent-initiated)│  /api/agent/jobs  (long-poll)│
- │   • long-polls jobs  │◄─────────────────│  /api/agent/jobs/:id/result  │
- │   • talks to FW/LAN  │                   └──────────────────────────────┘
- └──────────┬─────────┘
-            │ HTTPS (LAN)
-     ┌──────▼──────┐
-     │  PAN-OS FW  │   (management API, never exposed to the internet)
-     └─────────────┘
+```mermaid
+flowchart LR
+  subgraph lan["Customer network"]
+    subgraph host["Agent machine (Windows service or Docker)"]
+      agent["certportal-agent"]
+      page["Local page 127.0.0.1:47801<br/>status · add firewalls"]
+      store[("Data folder<br/>agent credentials<br/>firewalls.json (sealed API keys)")]
+      agent --- page
+      agent --- store
+    end
+    fw["PAN-OS firewall<br/>management API (LAN only)"]
+    admin(["Admin on this machine"])
+  end
+  cp["CertPortal control plane<br/>/api/agent/enroll · /jobs · /jobs/:id/result<br/>/api/agent/firewalls"]
+
+  admin -- "browser" --> page
+  agent -- "outbound HTTPS, agent-initiated" --> cp
+  agent -- "HTTPS (LAN)" --> fw
 ```
 
 The agent authenticates with a one-time enrollment token, receives a long-lived
 secret, then repeatedly asks the control plane "any work for me?". When a job
-arrives (test a firewall, generate a key, deploy a certificate…) it runs it over
-the LAN and posts the result back. Every connection is opened *by the agent*.
+arrives (test a firewall, deploy a certificate…) it looks up that firewall's API
+key in its own store, runs the job over the LAN and posts the result back.
+Every connection to the control plane is opened *by the agent*, and firewall
+keys never leave it.
+
+Adding a firewall, step by step:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Admin as Admin (on the agent's machine)
+  participant P as Agent page (127.0.0.1)
+  participant A as Agent
+  participant F as Firewall
+  participant C as CertPortal
+  Admin->>P: name, address, admin username + password
+  A->>C: check name and plan limit
+  A->>F: keygen (username + password)
+  F-->>A: API key
+  A->>F: show system info (test the key)
+  A->>C: register firewall: name, address, serial, model, version
+  C-->>A: firewall id (or the existing one, matched by serial)
+  A->>A: seal key in firewalls.json under that id
+  Note over A,C: The password is discarded. Neither it nor the key is sent to CertPortal
+```
 
 ## Run it
 
@@ -95,8 +124,10 @@ is served by the agent on `http://127.0.0.1:47801/` (this machine only; set
 `C:\ProgramData\CertPortal\Agent\logs`. Installing a newer MSI
 upgrades in place and keeps the enrollment; passing a new `ENROLL_TOKEN`
 re-enrolls. Uninstalling (Apps & features, or `msiexec /x`) removes the service
-and the ProgramData folder, credentials included; delete the agent in the
-portal as well.
+and the ProgramData folder, credentials and firewall API keys included; delete
+the agent in the portal as well. To move an agent to a new machine, install it
+there with a new agent and re-add the firewalls on its page: they're matched by
+serial number and keep their certificates and history.
 
 Build it yourself on Linux or macOS with Node 24 and msitools
 (`apt install wixl msitools`):

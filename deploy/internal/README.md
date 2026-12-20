@@ -6,24 +6,32 @@ connections are required.**
 
 ## Security model
 
-```
-        Internal LAN                          Internet (outbound 443 only)
-  ┌───────────────────────┐
-  │  Docker host           │   HTTPS (LAN)     ┌──────────────┐
-  │  ┌─────────┐  ┌──────┐ │ ───────────────►  │  PAN-OS FW   │  (mgmt API, LAN)
-  │  │ Caddy   │  │ app  │ │                   └──────────────┘
-  │  │ :443    │──│:3000 │ │ ───────────────►  Let's Encrypt (issue/renew)
-  │  └─────────┘  └──────┘ │ ───────────────►  DNS provider API (Cloudflare…)
-  │        │      ┌──────┐ │ ───────────────►  DNS resolvers (validation)
-  │   LAN users   │  db  │ │
-  │               └──────┘ │
-  └───────────────────────┘
+```mermaid
+flowchart LR
+  subgraph lan["Internal LAN"]
+    subgraph host["Docker host"]
+      caddy["Caddy :443<br/>internal CA"]
+      app["CertPortal app :3000"]
+      db[("Postgres")]
+      agent["Agent<br/>firewall API keys"]
+      caddy --> app
+      app --- db
+      agent -- "jobs (compose network)" --> app
+    end
+    users(["LAN users"]) -- "HTTPS" --> caddy
+    hostadmin(["Admin on the host"]) -- "127.0.0.1:47801" --> agent
+    agent -- "HTTPS (LAN)" --> fw["PAN-OS firewall<br/>mgmt API"]
+  end
+  app -- "outbound only" --> inet["Internet<br/>Let's Encrypt · DNS provider API (443)<br/>DNS resolvers (53)"]
 ```
 
 - **No inbound from the internet.** Only Caddy's 80/443 are open, and only to
-  LAN users browsing the portal.
-- **The firewall is reached over the LAN.** Its management interface is never
-  exposed publicly; the API key is generated and stored only on this host.
+  LAN users browsing the portal. The agent's page is published on the host's
+  loopback (`127.0.0.1:47801`) only.
+- **The firewall is reached over the LAN by the agent**, which also keeps its
+  API key (in the `agent_data` volume). The app never connects to a firewall
+  and stores no firewall keys or passwords. The management interface is never
+  exposed publicly.
 - **Outbound egress to allow** from the Docker host:
   - TCP 443 → `acme-v02.api.letsencrypt.org` (+ staging) and your DNS provider's
     API host (e.g. `api.cloudflare.com`)
@@ -52,8 +60,27 @@ node -e "console.log('SESSION_SECRET='+require('crypto').randomBytes(24).toStrin
 docker compose up -d --build
 ```
 
-Browse to `https://<PORTAL_HOSTNAME>` and sign in with `ADMIN_EMAIL` /
-`ADMIN_PASSWORD`.
+Browse to `https://<PORTAL_HOSTNAME>`, sign in with `ADMIN_EMAIL` /
+`ADMIN_PASSWORD` and set up 2FA (required).
+
+### Start the agent
+
+1. In the portal, create an organization, open it, and go to **Agents → Add
+   agent**. Copy the one-time enrollment token it shows.
+2. Put it in `.env` as `ENROLL_TOKEN=...` (optionally set `AGENT_NAME`).
+3. Start the agent:
+   ```bash
+   docker compose --profile agent up -d --build
+   ```
+   It enrolls with the app over the compose network and shows as active on
+   the Agents page. The token is single-use; you can clear it from `.env`
+   afterwards.
+4. On the Docker host, open `http://127.0.0.1:47801/firewalls` (for example
+   through an SSH tunnel: `ssh -L 47801:127.0.0.1:47801 <host>`) and add each
+   firewall: name, management address and the dedicated Superuser login.
+
+Later `docker compose ...` commands should include `--profile agent` so the
+agent is updated and restarted with the rest.
 
 ### Trusting the portal certificate
 
@@ -75,8 +102,9 @@ doesn't authenticate the mgmt certificate. To authenticate it:
    your internal CA that signed it, as PEM.
 2. Save it to `deploy/internal/ca/firewall-ca.pem`.
 3. In `.env`, set `FIREWALL_CA_BUNDLE=/ca/firewall-ca.pem` and
-   `docker compose up -d`.
-4. When adding/editing the firewall in the portal, leave **Verify TLS on**.
+   `docker compose --profile agent up -d` (the agent reads it).
+4. When adding the firewall on the agent's page, tick **Verify the firewall's
+   management certificate**.
    The mgmt cert's CN/SAN must match the address you use (use the hostname the
    cert is issued for; if you connect by IP the cert needs an IP SAN).
 
@@ -87,15 +115,20 @@ against a public root.
 ## PAN-OS account
 
 The firewall account CertPortal uses must be a **dedicated Superuser** (PAN-OS
-requires Superuser to import a certificate keypair). Onboard it with
-username/password once — CertPortal calls keygen and stores only the encrypted
-key. See the main README for the admin-account details.
+requires Superuser to import a certificate keypair). Enter its username and
+password once on the agent's page — the agent calls keygen and keeps only the
+resulting key, in its `agent_data` volume. See the main README for the
+admin-account details.
 
 ## Backup
 
 State lives in the `pgdata` volume plus your `MASTER_KEK`. Schedule
 `docker compose exec db pg_dump -U certportal certportal` and store the dump
 together with a copy of `MASTER_KEK` kept in a separate secret store.
+
+The `agent_data` volume holds the agent's credentials and firewall API keys.
+You don't need to back it up: if it's lost, create a new agent and re-add the
+firewalls on its page; they're matched by serial and keep their history.
 
 ## Staging → production
 

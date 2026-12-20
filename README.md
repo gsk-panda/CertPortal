@@ -5,6 +5,65 @@ Networks firewalls, built for the 47-day-certificate era (CA/B Forum SC-081).
 Let's Encrypt (DNS-01 only) → automatic renewal → PAN-OS keypair import →
 commit → post-deploy TLS validation. Zero manual steps after onboarding.
 
+## How it fits together
+
+```mermaid
+flowchart LR
+  subgraph cloud["CertPortal (cloud or on-prem host)"]
+    portal["Portal app<br/>web UI · scheduler · job queue"]
+    db[("Postgres<br/>certs · domains · audit")]
+    portal --- db
+  end
+  subgraph lan["Customer network"]
+    agent["CertPortal agent<br/>Windows service or Docker<br/>holds firewall API keys"]
+    fw["PAN-OS firewall<br/>management API"]
+    admin(["Admin on the agent's machine"])
+  end
+  le["Let's Encrypt<br/>(ACME)"]
+  dns["DNS provider API<br/>or CNAME delegation"]
+  users(["Portal users<br/>browser + 2FA"])
+
+  users -- "HTTPS" --> portal
+  agent -- "outbound HTTPS only:<br/>enroll · long-poll jobs · results" --> portal
+  agent -- "LAN: keygen · import · commit" --> fw
+  admin -- "127.0.0.1:47801<br/>add firewall" --> agent
+  portal -- "issue / renew" --> le
+  portal -- "DNS-01 TXT records" --> dns
+```
+
+- **The portal never connects to a firewall.** Every firewall is reached
+  through an agent inside its network, which opens every connection itself:
+  nothing inbound to the customer network or the firewall.
+- **Firewall API keys stay on the agent.** Firewalls are added on the agent's
+  local page; it creates the key over the LAN and keeps it. The portal stores
+  only the firewall's name, address and serial.
+- **The portal handles the certificate side**: ACME orders, DNS-01 records,
+  renewal scheduling, and the encrypted private keys it sends to the agent for
+  each deployment.
+
+A renewal, end to end:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant S as Portal scheduler
+  participant LE as Let's Encrypt
+  participant D as DNS provider
+  participant A as Agent (LAN)
+  participant F as Firewall
+  S->>LE: new order (66% of lifetime elapsed)
+  LE-->>S: DNS-01 challenge
+  S->>D: create _acme-challenge TXT
+  S->>LE: validate, finalize (new key + CSR)
+  LE-->>S: certificate + chain
+  S->>A: deploy job (cert + encrypted key, firewall id)
+  A->>F: import keypair as certportal-fqdn, using its own API key
+  A->>F: commit, poll job
+  A->>F: TLS connect to the validation endpoint, compare serial
+  A-->>S: result (commit job, validation ok)
+  S->>S: record deployment, notify on failure
+```
+
 ## Quick start (docker compose)
 
 ```bash
@@ -18,8 +77,10 @@ docker compose up -d --build
 # → http://localhost:3000  (migrations run automatically; platform admin seeded from env)
 ```
 
-Sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`, create an organization, open it,
-and onboard: DNS provider → domain (verify ownership) → firewall → certificate.
+Sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` (you'll be asked to set up 2FA),
+create an organization, open it, and onboard: DNS provider → domain (verify
+ownership) → agent (install it in the network) → firewall (added on the agent's
+page) → certificate.
 
 ## Environment variables
 
@@ -45,6 +106,9 @@ and onboard: DNS provider → domain (verify ownership) → firewall → certifi
 | `DOMAIN_REVERIFY_DAYS` | `90` | Ownership re-verification interval |
 | `SMTP_HOST/PORT/USER/PASS/FROM` | — | Global fallback mail transport |
 | `COOKIE_SECURE` | `true` in example | Secure flag on session cookie |
+| `REQUIRE_MFA` | `true` | Every user must enroll TOTP 2FA before using the portal |
+| `AGENT_MSI_URL` | latest GitHub release | Download link for the Windows agent shown on the Agents page |
+| `BILLING_ENABLED` / `SIGNUP_ENABLED` | `false` / `false` | SaaS billing and public self-signup (see `.env.example`) |
 | `DISABLE_SCHEDULER` | `false` | Turn off cron (tests) |
 
 ## Switching Let's Encrypt staging → production
@@ -61,19 +125,26 @@ rate limits). When onboarding is proven:
 
 ## Network placement
 
-The app must reach:
-- **Firewall management interfaces** (HTTPS, usually 443) — put the app in a
-  management network or allow it through to mgmt ACLs. PAN-OS "permitted IP"
-  lists on the management interface must include the CertPortal host.
+**The portal** must reach:
 - **Outbound 443** to the ACME directory (`acme-v02.api.letsencrypt.org` /
   staging equivalent) and to DNS provider APIs (Cloudflare/AWS/Azure/GoDaddy).
 - **Outbound 53** for authoritative DNS lookups (ownership verification and
   propagation checks query the domains' own nameservers directly).
 - If CNAME delegation is used, **inbound UDP 53** to the validation zone
   responder (see below).
+- Inbound 443 from its users and agents. It needs **no route to any firewall**.
 
-Post-deploy validation opens a TLS connection from the app to the
-GlobalProtect portal/gateway endpoint you configure (e.g. `vpn.client.com:443`).
+**Each agent** (in the customer network) must reach:
+- **Outbound 443** to the portal (`CONTROL_PLANE_URL`), directly or via
+  `HTTPS_PROXY`.
+- **The firewall management interface** (HTTPS, usually 443) over the LAN. If
+  the management interface has a *permitted IP* list, it must include the
+  agent's machine (not the portal).
+- **The post-deploy validation endpoint** you configure (e.g.
+  `vpn.client.com:443`): the agent opens the TLS connection from inside the
+  LAN after each commit.
+
+Nothing needs to be opened inbound to the customer network.
 
 ## PAN-OS admin account for CertPortal
 
@@ -178,23 +249,38 @@ npm run test:e2e
 
 `MOCK_PANOS=true` on a normal run starts the embedded fake PAN-OS XML API
 (https on `MOCK_PANOS_PORT`, fake GP portal TLS on port+1) so the whole
-lifecycle can be demonstrated with no hardware: onboard the firewall as
-`https://localhost:9443` with any username/password (verify TLS off), and use
-`localhost:9444` as the post-deploy validation endpoint.
+lifecycle can be demonstrated with no hardware: create an agent, run it on the
+same machine (`node agent/index.js` with `CONTROL_PLANE_URL` and the
+enrollment token), then on `http://127.0.0.1:47801/firewalls` add the firewall
+as `localhost:9443` with any username/password except `wrong` (verify TLS off),
+and use `localhost:9444` as the post-deploy validation endpoint.
 
 ## Internal (on-prem) deployment
 
 To run CertPortal entirely inside your network — no external site with API
 access, no inbound connections — use the internal kit in
-[`deploy/internal/`](deploy/internal/README.md). The firewall is reached over
-the LAN, the app makes only outbound 443/53 connections (Let's Encrypt + DNS
-API), and the portal is served over HTTPS from Caddy's internal CA. Set
-`FIREWALL_CA_BUNDLE` to authenticate the firewall's management certificate.
+[`deploy/internal/`](deploy/internal/README.md). It runs the portal and an
+agent side by side on one host: the agent reaches the firewall over the LAN and
+keeps its API key, the app makes only outbound 443/53 connections (Let's
+Encrypt + DNS API), and the portal is served over HTTPS from Caddy's internal
+CA. Set `FIREWALL_CA_BUNDLE` on the agent to authenticate the firewall's
+management certificate.
 
 ## RHEL 9 / systemd (no Docker)
 
-See `deploy/certportal.service` — install Node 20 + PostgreSQL 15/16, create
-the `certportal` user, `npm ci --omit=dev`, fill `.env`, enable the unit.
+See `deploy/certportal.service` — install Node 22 + PostgreSQL 15/16, create
+the `certportal` user, `npm ci --omit=dev`, fill `.env`, enable the unit. Run
+an agent (Docker image or `node agent/index.js` as its own service) wherever it
+can reach the firewalls.
+
+## Hosted deployment (AWS)
+
+`deploy/aws/` holds the single-instance setup used for
+`certportal.azotech.net`: Caddy + app + Postgres in Docker on EC2, secrets in
+SSM Parameter Store. Update with `sudo /opt/certportal/deploy/aws/deploy.sh`
+(backs up the database, deploys `origin/main`, renders `.env` from Parameter
+Store, waits for the health check and rolls back automatically on failure).
+Nightly database dumps go to S3 (`certportal-backup.timer`).
 
 ## Architecture notes
 
