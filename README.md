@@ -107,7 +107,7 @@ page) → certificate.
 | `SMTP_HOST/PORT/USER/PASS/FROM` | — | Global fallback mail transport |
 | `COOKIE_SECURE` | `true` in example | Secure flag on session cookie |
 | `REQUIRE_MFA` | `true` | Every user must enroll TOTP 2FA before using the portal |
-| `AGENT_MSI_URL` | latest GitHub release | Download link for the Windows agent shown on the Agents page |
+| `AGENT_MSI_URL` | latest GitHub release | Download link for the Windows agent shown on the Firewalls page |
 | `BILLING_ENABLED` / `SIGNUP_ENABLED` | `false` / `false` | SaaS billing and public self-signup (see `.env.example`) |
 | `DISABLE_SCHEDULER` | `false` | Turn off cron (tests) |
 

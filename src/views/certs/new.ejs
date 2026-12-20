@@ -6,20 +6,30 @@
 <% }) %>
 
 <% const verified = domains.filter(d => d.ownership_verified); %>
+<% const pending = domains.filter(d => !d.ownership_verified); %>
 <% if (!verified.length) { %>
-  <div class="banner-warn">No ownership-verified domains. <a href="/domains">Verify a domain first →</a></div>
+<div class="panel req-panel">
+  <h3 style="margin-top:0">Step 1: prove you own the domain</h3>
+  <p style="font-size:.9rem">Let's Encrypt only issues certificates for domains you control. Add the domain and publish the DNS record
+  FirewallCerts gives you; it takes a few minutes, once per domain.</p>
+  <% if (pending.length) { %><p style="font-size:.9rem">Waiting for verification:
+    <% pending.forEach((d, i) => { %><a href="/domains/<%= d.id %>?next=cert" class="mono"><%= d.fqdn %></a><%= i < pending.length - 1 ? ', ' : '' %><% }) %></p><% } %>
+  <a class="btn primary" href="/domains/new?next=cert">Add a domain</a>
+</div>
 <% } %>
 
+<% if (verified.length) { %>
 <form method="post" action="/certificates" class="stack" style="max-width:620px">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
 
-  <h2 style="margin-top:.5rem">1 · Names</h2>
-  <label class="field">Domain (must be ownership-verified)
+  <h2 style="margin-top:.5rem">Names</h2>
+  <label class="field">Domain
     <select name="domain_id" required>
       <% verified.forEach(d => { %>
-        <option value="<%= d.id %>"><%= d.fqdn %> — via <%= d.provider_label %> (<%= d.provider_type %>)</option>
+        <option value="<%= d.id %>" <%= selectedDomain === d.id ? 'selected' : '' %>><%= d.fqdn %></option>
       <% }) %>
     </select>
+    <span class="dim" style="font-weight:400;font-size:.82rem">Need a different domain? <a href="/domains/new?next=cert">Add and verify it</a>.</span>
   </label>
   <label class="check"><input type="checkbox" name="wildcard"> Include wildcard (<span class="mono">*.domain</span>) — DNS-01 supports this</label>
   <label class="field">Additional SANs (space/comma separated, must be under the selected domain)
@@ -32,7 +42,7 @@
     </select>
   </label>
 
-  <h2>2 · Deployment targets</h2>
+  <h2>Firewalls to deploy to</h2>
   <% if (!firewalls.length) { %>
     <p class="dim" style="font-size:.9rem">No firewalls yet — the certificate can still be issued and downloaded; add firewalls later and use Redeploy.</p>
   <% } %>
@@ -54,8 +64,9 @@
   </label>
 
   <div class="actions">
-    <button class="btn primary" type="submit" <%= verified.length ? '' : 'disabled' %>>Issue certificate</button>
+    <button class="btn primary" type="submit">Issue certificate</button>
     <a class="btn" href="/certificates">Cancel</a>
   </div>
 </form>
+<% } %>
 <%- include('../partials/tail') %>

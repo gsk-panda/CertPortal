@@ -69,7 +69,19 @@ Visible only to Platform Admins.
 
 ---
 
-## 3. Client dashboard
+## 3. Client menu
+
+Client users see four items in the sidebar:
+
+- **Dashboard** — certificate health at a glance (below).
+- **Certificates** — create, follow and renew certificates. Adding the first
+  certificate also walks you through verifying its domain.
+- **Firewalls** — each agent with the firewalls it reaches, and where you add
+  agents.
+- **Settings** — Domains, DNS providers, Users, Notifications, Audit log, and
+  Billing (hosted) — things you set up once and revisit occasionally.
+
+## Client dashboard
 
 The landing page for client users. Shows:
 
@@ -163,7 +175,7 @@ Docker host) in the network where your firewalls are. It needs outbound HTTPS
 to FirewallCerts and LAN access to the firewalls' management interfaces; nothing
 is opened inbound.
 
-- **Agents → Add agent** — give it a name (e.g. the site). The page then shows
+- **Firewalls → Add agent** — give it a name (e.g. the site). The page then shows
   the portal address and a one-time **enrollment token**, with a download link
   for the Windows installer and a `docker run` line for Linux. Install the
   agent, open its page on that machine (**FirewallCerts Agent Status** in the Start
@@ -175,11 +187,11 @@ is opened inbound.
   firewalls; its old installation works until the new token is used. On a
   different machine, re-enter each firewall's login on the agent's firewall
   page afterwards (those firewalls show `login needed`).
-- The **Agents** table shows each agent's status (`awaiting enrollment` until
+- The **Firewalls** page shows each agent with its firewalls underneath:
+  its status (`awaiting enrollment` until
   it's installed, then `active`; `reinstall token issued` while a new token is
-  unused), version, **Last seen** (its most recent
-  check-in; a running agent checks in at least every 30 seconds) and how many
-  firewalls it serves.
+  unused), version and **Last seen** (its most recent check-in; a running agent
+  checks in at least every 30 seconds).
 - **Delete** removes the agent's access immediately. Its firewalls stay listed
   (with certificates and history) as `no agent` until they're added again from
   another agent, which reconnects them by serial number.
@@ -235,14 +247,19 @@ firewall keys or passwords on the website.
 
 ### Creating a certificate (wizard)
 
-**1 · Names**
-- **Domain** — pick an ownership-verified domain.
+If you have no verified domain yet, the page starts with **Add a domain**:
+enter it, choose **One CNAME record** (recommended; FirewallCerts never needs
+access to your DNS) or **Through your DNS host's API**, publish the records
+shown, select **Verify**, then **Continue to the certificate**.
+
+**Names**
+- **Domain** — pick an ownership-verified domain, or add another.
 - **Wildcard** — adds `*.domain` to the certificate (DNS-01 makes this possible).
 - **Additional SANs** — extra names on the same certificate. They must be the
   domain itself or subdomains of it.
 - **Key type** — ECDSA P-256 (default, smaller/faster) or RSA-2048.
 
-**2 · Deployment targets**
+**Firewalls to deploy to**
 - **Firewalls** — check every firewall that should receive this certificate.
   (You can also issue with none selected and just download the PEMs.)
 - **SSL/TLS Service Profile** — optional. The portal binds the certificate to
@@ -366,15 +383,12 @@ it's still checking in)
 ## Appendix B — Typical client onboarding (10 minutes)
 
 1. Accept the emailed invitation, set your password, and set up 2FA (required).
-2. **DNS providers → Add** — Cloudflare/Route53/Azure/GoDaddy credentials, or
-   CNAME delegation if you'd rather not share any.
-3. **Domains → Add** — enter the FQDN, create the verification TXT record,
-   click **Verify** (plus the one-time CNAME if using delegation).
-4. **Agents → Add agent**, install the agent in your network, connect it on its
-   page with the token shown, then choose **Add or manage firewalls** and add
-   each firewall (address + dedicated Superuser login).
-5. **Certificates → New** — pick domain/wildcard/SANs, select firewalls,
-   optionally bind an SSL/TLS profile and GP portal/gateway, set a validation
-   endpoint, and issue.
-6. Done. Renewal, deployment, commit, and validation are automatic from here;
+2. **Firewalls → Add agent**, install the agent in your network, connect it on
+   its page with the token shown, then choose **Add or manage firewalls** and
+   add each firewall (address + dedicated Superuser login).
+3. **Certificates → New certificate** — add and verify the domain (one TXT
+   record, plus one CNAME with delegation), then pick wildcard/SANs, select
+   firewalls, optionally bind an SSL/TLS profile and GP portal/gateway, set a
+   validation endpoint, and issue.
+4. Done. Renewal, deployment, commit, and validation are automatic from here;
    you'll only hear from the portal when something needs attention.

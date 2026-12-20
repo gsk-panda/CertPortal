@@ -1,0 +1,34 @@
+<%- include('../partials/head', { title }) %>
+<div class="page-head">
+  <div><h1>Settings</h1><p class="sub">Everything you set up once and come back to now and then.</p></div>
+</div>
+
+<div class="settings-grid">
+  <a class="panel setting" href="/domains">
+    <h3>Domains</h3>
+    <p>Domains you've proved you own. <%= counts.domains %> domain<%= counts.domains === 1 ? '' : 's' %><% if (counts.unverified) { %>, <strong><%= counts.unverified %> not verified</strong><% } %>.</p>
+  </a>
+  <a class="panel setting" href="/dns-providers">
+    <h3>DNS providers</h3>
+    <p>Optional API access to your DNS host, instead of a one-time CNAME. <%= counts.providers %> set up.</p>
+  </a>
+  <a class="panel setting" href="/users">
+    <h3>Users</h3>
+    <p>Who can sign in to this organization and what they can change. <%= counts.users %> user<%= counts.users === 1 ? '' : 's' %>.</p>
+  </a>
+  <a class="panel setting" href="/notifications">
+    <h3>Notifications</h3>
+    <p>Email and webhook alerts for renewals, failures and expiring certificates.</p>
+  </a>
+  <a class="panel setting" href="/audit">
+    <h3>Audit log</h3>
+    <p>Every change made in this organization, by whom and when.</p>
+  </a>
+  <% if (billingEnabled) { %>
+  <a class="panel setting" href="/billing">
+    <h3>Billing</h3>
+    <p>Your plan, limits and payment details.</p>
+  </a>
+  <% } %>
+</div>
+<%- include('../partials/tail') %>

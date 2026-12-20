@@ -84,7 +84,10 @@ router.get('/new', requireOrgWrite, async (req, res, next) => {
         warnings.push({ reg, count });
       }
     }
-    res.render('certs/new', { title: 'New certificate', domains: domains.rows, firewalls: firewalls.rows, warnings });
+    res.render('certs/new', {
+      title: 'New certificate', domains: domains.rows, firewalls: firewalls.rows, warnings,
+      selectedDomain: typeof req.query.domain === 'string' ? req.query.domain : null,
+    });
   } catch (err) { next(err); }
 });
 

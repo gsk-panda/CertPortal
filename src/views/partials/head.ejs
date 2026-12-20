@@ -19,14 +19,8 @@
       <% if (user.role !== 'platform_admin' || actingOrgId) { %>
         <a class="nav <%= path.startsWith('/dashboard') ? 'active' : '' %>" href="/dashboard">Dashboard</a>
         <a class="nav <%= path.startsWith('/certificates') ? 'active' : '' %>" href="/certificates">Certificates</a>
-        <a class="nav <%= path.startsWith('/domains') ? 'active' : '' %>" href="/domains">Domains</a>
-        <a class="nav <%= path.startsWith('/firewalls') ? 'active' : '' %>" href="/firewalls">Firewalls</a>
-        <a class="nav <%= path.startsWith('/agents') ? 'active' : '' %>" href="/agents">Agents</a>
-        <a class="nav <%= path.startsWith('/dns-providers') ? 'active' : '' %>" href="/dns-providers">DNS providers</a>
-        <a class="nav <%= path.startsWith('/users') ? 'active' : '' %>" href="/users">Users</a>
-        <a class="nav <%= path.startsWith('/notifications') ? 'active' : '' %>" href="/notifications">Notifications</a>
-        <% if (billingEnabled) { %><a class="nav <%= path.startsWith('/billing') ? 'active' : '' %>" href="/billing">Billing</a><% } %>
-        <a class="nav <%= path.startsWith('/audit') ? 'active' : '' %>" href="/audit">Audit log</a>
+        <a class="nav <%= path.startsWith('/firewalls') || path.startsWith('/agents') ? 'active' : '' %>" href="/firewalls">Firewalls</a>
+        <a class="nav <%= /^\/(settings|domains|dns-providers|users|notifications|audit|billing)(\/|$)/.test(path) ? 'active' : '' %>" href="/settings">Settings</a>
       <% } %>
       <div class="spacer"></div>
       <% if (user.role === 'platform_admin' && actingOrgId && typeof currentOrg !== 'undefined' && currentOrg) { %>

@@ -106,7 +106,7 @@ administrators use.
 
 ### Windows (MSI)
 
-Download `firewallcerts-agent.msi` (linked from the Agents page; built by the
+Download `firewallcerts-agent.msi` (linked from the Firewalls page; built by the
 `Windows agent MSI` workflow and attached to `agent-v*` releases) and open it.
 Then connect it on its page as described above.
 

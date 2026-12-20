@@ -35,7 +35,11 @@ async function main() {
   // agent
   const agentId = (await query(
     `INSERT INTO agents (org_id, name, agent_secret_hash, status, version, last_seen)
-     VALUES ($1,'datacenter-1',$2,'active','1.0.0', now()) RETURNING id`, [org, sha256('x')]
+     VALUES ($1,'datacenter-1',$2,'active','1.4.0', now()) RETURNING id`, [org, sha256('x')]
+  )).rows[0].id;
+  const branchAgent = (await query(
+    `INSERT INTO agents (org_id, name, agent_secret_hash, status, version, last_seen)
+     VALUES ($1,'dr-site',$2,'active','1.4.0', now() - interval '12 seconds') RETURNING id`, [org, sha256('y')]
   )).rows[0].id;
 
   // DNS providers
@@ -47,14 +51,14 @@ async function main() {
 
   // firewalls
   const edge = (await query(
-    `INSERT INTO firewalls (org_id, name, mgmt_address, api_key_encrypted, panos_version, serial, hostname, verify_tls, agent_id, status, last_seen)
-     VALUES ($1,'Edge-FW-01','fw-edge-01.acme.example',$2,'11.1.4-h7','012801008442','fw-edge-01', true, $3, 'ok', now()) RETURNING id`,
-    [org, encrypt('DEMOKEY1'), agentId]
+    `INSERT INTO firewalls (org_id, name, mgmt_address, panos_version, serial, hostname, verify_tls, agent_id, status, last_seen)
+     VALUES ($1,'Edge-FW-01','fw-edge-01.acme.example','11.1.4-h7','012801008442','fw-edge-01', true, $2, 'ok', now()) RETURNING id`,
+    [org, agentId]
   )).rows[0].id;
   await query(
-    `INSERT INTO firewalls (org_id, name, mgmt_address, api_key_encrypted, panos_version, serial, hostname, verify_tls, ha_peer_address, status, last_seen)
-     VALUES ($1,'DR-FW-02','10.20.0.1',$2,'11.1.4-h7','012801009133','fw-dr-02', false, '10.20.0.2', 'ok', now())`,
-    [org, encrypt('DEMOKEY2')]
+    `INSERT INTO firewalls (org_id, name, mgmt_address, panos_version, serial, hostname, verify_tls, ha_peer_address, agent_id, status, last_seen)
+     VALUES ($1,'DR-FW-02','10.20.0.1','11.1.4-h7','012801009133','fw-dr-02', true, '10.20.0.2', $2, 'ok', now())`,
+    [org, branchAgent]
   );
 
   // domains
