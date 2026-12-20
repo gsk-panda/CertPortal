@@ -149,13 +149,14 @@ try {
     Pass 'upgraded over the CertPortal agent: service replaced, data moved, still connected without a new token'
     $code = Msiexec @('/x', "`"$Msi`"", '/qn')
     if ($code -ne 0) { Fail "uninstall after upgrade exited $code" }
+    if (Test-Path $DataDir) { Fail "data folder left after uninstalling the upgraded agent: $DataDir" }
   }
 
   # 5. unattended install (Intune/SCCM): token passed to msiexec, kept out of the log
+  $before = (Stats).enrolls
   $code = Msiexec @('/i', "`"$Msi`"", "CONTROL_PLANE_URL=$Url", 'ENROLL_TOKEN=test-token', 'AGENT_NAME="ci agent"', '/qn', '/l*v', "`"$Logs\install-unattended.log`"")
   if ($code -ne 0) { Fail "unattended install exited $code" }
   if (Select-String -Path "$Logs\install-unattended.log" -Pattern 'test-token' -Quiet) { Fail 'enrollment token appears in the install log' }
-  $before = (Stats).enrolls
   WaitFor { (Stats).enrolls -gt $before } 'the unattended agent to enroll' 90
   $cfg = Get-Content "$DataDir\config.json" -Raw | ConvertFrom-Json
   if ($cfg.PSObject.Properties.Name -contains 'ENROLL_TOKEN') { Fail 'config.json still holds the enrollment token after enrolling' }
