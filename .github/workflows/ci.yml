@@ -27,3 +27,9 @@ jobs:
         run: npm test
       - name: Docker build
         run: docker build -t certportal-ci .
+      - name: Agent Docker build
+        run: docker build -f agent/Dockerfile -t certportal-agent-ci .
+      - name: Compose files are valid
+        run: |
+          MASTER_KEK=x SESSION_SECRET=x docker compose -f docker-compose.yml -f deploy/aws/docker-compose.aws.yml config -q
+          (cd deploy/internal && cp .env.internal.example .env && sed -i 's/^MASTER_KEK=$/MASTER_KEK=x/; s/^SESSION_SECRET=$/SESSION_SECRET=x/' .env && docker compose --profile agent config -q)

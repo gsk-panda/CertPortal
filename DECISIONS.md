@@ -42,6 +42,10 @@ production multi-tenant deployment; all are overridable where noted.
 - **Audit redaction**: any detail key matching /api_key|password|secret|token|
   credential|private|key_pem|passphrase/i is replaced with `[REDACTED]` before
   the row is written. Audit table is append-only, enforced with a DB trigger.
+- **2FA is required** (`REQUIRE_MFA`, default on): a signed-in user without
+  TOTP is redirected to `/account` to enroll before any other page, and 2FA
+  can't be disabled while required. Exempt paths: account, login/logout,
+  password reset, static files, health, webhooks, the agent API.
 - **Platform admin tenancy**: platform admins "open" an org explicitly
   (`/admin/orgs/:id/open`); that org id lives in the server-side session
   (`actingOrgId`). Client-supplied org ids are never read anywhere.
@@ -111,8 +115,10 @@ production multi-tenant deployment; all are overridable where noted.
   and documented as such.
 - **Post-deploy validation**: TLS connect to a user-supplied `host[:port]`,
   compare served serial with issued serial (normalized hex).
-- verify_tls defaults to **true**; disabling it is a per-firewall checkbox with
-  a visible warning badge.
+- verify_tls is a per-firewall choice made on the agent's setup page; the box
+  starts unchecked because nearly every management interface still has its
+  self-signed certificate, and the portal's firewall list flags firewalls
+  without it. `FIREWALL_CA_BUNDLE` on the agent adds a private CA to trust.
 
 ## Renewal engine
 - Hourly cron (`RENEWAL_CRON`). Due = elapsed lifetime ≥ org's
@@ -183,18 +189,34 @@ production multi-tenant deployment; all are overridable where noted.
   `GET /api/agent/jobs` (long-poll lease, ~25s), `POST /api/agent/jobs/:id/result`.
   Bearer `agentId.secret` auth (secret stored sha256). Mounted before
   session/CSRF (machine API, no cookies).
-- **Shared executor**: `services/panos/ops.js` runs an operation the same way in
-  direct mode (control plane → firewall) and agent mode (agent → firewall), so
-  behaviour is identical and new ops are a one-place change. `dispatch.runOp`
-  transparently routes based on `firewalls.agent_id`.
+- **Agent required; direct mode removed (Dec 2026).** Every firewall is reached
+  through an agent; the control plane never opens a connection to a firewall.
+  One connection model to support, no firewall management exposed to the
+  internet, and no IP-allowlist step for customers. The internal kit runs an
+  agent next to the app. A firewall whose agent is deleted is `no_agent`.
+- **Agent-held keys (Dec 2026).** Firewalls are added on the agent's local page:
+  the agent runs keygen on the LAN, tests the key, registers the firewall
+  (`POST /api/agent/firewalls`: name, address, serial, model, version) and
+  seals the key in `firewalls.json` (AES-256-GCM, key in `keystore.key`, both in
+  the ACL'd data folder). Jobs carry the firewall id, never a key. The portal
+  has no key or password fields. Re-registering a serial already in the org
+  reattaches that firewall instead of duplicating it. Deleting a firewall
+  queues a `forget` job; the agent page also prunes keys for firewalls the
+  portal no longer lists. Migration path for keys created before this: the next
+  job carries the old key once, the agent stores it and returns
+  `keyStored: true`, and only then does the portal null `api_key_encrypted`;
+  older agents never report it, so their firewalls keep working. Trade-off:
+  anyone who can open the page on the agent's machine can add firewalls to that
+  agent's org (they still need a firewall admin login), so the agent belongs on
+  an admin-only machine.
+- **Shared executor**: `services/panos/ops.js` runs every operation; the agent
+  calls it with its locally held key. `dispatch.runOp` queues the job for the
+  firewall's agent and waits for the result.
 - **Job queue**: `FOR UPDATE SKIP LOCKED` lease; payloads envelope-encrypted at
-  rest and dropped once the job completes. Firewall creds/cert material are sent
-  to the agent per-job over TLS (cloud-held-creds model; agent-held creds is a
-  future option).
-- **Per-firewall opt-in**: `agent_id` NULL = direct (unchanged behaviour for the
-  on-prem app and existing installs); set = via agent.
-- **Ops routed through the agent**: connectivity test, keygen, and full
-  certificate deployment (import → bindings → commit → poll → post-deploy TLS
+  rest and dropped once the job completes. Certificate material is sent to the
+  agent per-job over TLS; firewall keys are not.
+- **Ops routed through the agent**: connectivity test and full certificate
+  deployment (import → bindings → commit → poll → post-deploy TLS
   validation). The deploy execution lives in `ops.executeDeploy` and runs on the
   agent (including the validation TLS connect, which happens from inside the LAN);
   `pipeline.runDeployment` only gathers inputs and records the result. So an
@@ -211,12 +233,16 @@ production multi-tenant deployment; all are overridable where noted.
   `certportal-agent configure` (runs as SYSTEM, sets the folder ACL and owner);
   runs as `LocalService`; uninstall purges the folder, upgrades keep it. The
   exe embeds Node 24 (Node 20 is EOL) and trusts the Windows cert store.
-- **Agent status page**: on Windows the agent serves a read-only status page on
-  `127.0.0.1:47801` (Start menu shortcut) so an admin can see it is connected.
-  Loopback only, GET only, Host-checked against DNS rebinding, no secrets. It's
-  the one exception to "nothing listens on the agent"; off by default in
-  Docker. With the page on, fatal errors (bad token, revoked credentials) keep
-  the process up and show the error instead of exiting into a restart loop.
+- **Agent status + setup page**: the agent serves a page on `127.0.0.1:47801`
+  (Start menu shortcut) showing whether it's connected, plus `/firewalls` for
+  adding firewalls. On by default everywhere, because it's now how firewalls
+  are added; the Docker image listens on 0.0.0.0 inside the container and the
+  documented `docker run` publishes it on the host's loopback only. Loopback
+  only, Host-checked against DNS rebinding, no secrets shown; every POST must
+  have a same-origin `Origin` header and the per-process form token. It's the
+  one exception to "nothing listens on the agent". With the page on, fatal
+  errors (bad token, revoked credentials) keep the process up and show the
+  error instead of exiting into a restart loop.
 
 ## Misc
 - Timestamps display as UTC ISO throughout (ops tool; local-time ambiguity is worse).
