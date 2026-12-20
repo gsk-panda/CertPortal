@@ -9,8 +9,9 @@
  * opened — not to the agent, not to the firewall.
  *
  * Config (env, or the config file — env wins):
- *   CONTROL_PLANE_URL   required, e.g. https://certportal.example
- *   ENROLL_TOKEN        one-time enrollment token (first run only)
+ *   CONTROL_PLANE_URL   portal address (default: defaultControlPlane in package.json)
+ *   ENROLL_TOKEN        optional one-time enrollment token for unattended installs;
+ *                       normally the token is typed into the agent's /connect page
  *   AGENT_NAME          informational
  *   AGENT_STATE_FILE    where to persist credentials (default <data dir>/agent.json)
  *   AGENT_CONFIG_FILE   JSON file holding any of these keys (default <data dir>/config.json)
@@ -43,6 +44,8 @@ const https = require('https');
 const { execFileSync } = require('child_process');
 
 const VERSION = require('./package.json').version;
+// the portal this build connects to unless the config or /connect page says otherwise
+const DEFAULT_CONTROL_PLANE = require('./package.json').defaultControlPlane || 'https://certportal.azotech.net';
 const IS_WINDOWS = process.platform === 'win32';
 const DATA_DIR = IS_WINDOWS
   ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'CertPortal', 'Agent')
@@ -142,7 +145,6 @@ function configure(argv) {
   }
   if (args.name) current.AGENT_NAME = args.name;
   if (args.insecure) current.CONTROL_PLANE_INSECURE = 'true';
-  if (!current.CONTROL_PLANE_URL) throw new Error('--url is required');
   lockDownDataDir(path.dirname(CONFIG_FILE));
   writeJson(CONFIG_FILE, current);
 }
@@ -172,15 +174,6 @@ function loadConfig() {
   }
 }
 
-// the token is single-use; once enrolled, don't leave it lying around
-function forgetEnrollToken() {
-  const file = readJson(CONFIG_FILE);
-  if (file && file.ENROLL_TOKEN) {
-    delete file.ENROLL_TOKEN;
-    try { writeJson(CONFIG_FILE, file); } catch (err) { console.warn(`[agent] could not update ${CONFIG_FILE}: ${err.message}`); }
-  }
-}
-
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function statusPort() {
@@ -203,9 +196,9 @@ async function printStatus() {
 
 function agent() {
   loadConfig();
-  const CONTROL_PLANE = (process.env.CONTROL_PLANE_URL || '').replace(/\/+$/, '');
+  const normalizeUrl = (u) => String(u || '').trim().replace(/\/+$/, '');
+  let CONTROL_PLANE = normalizeUrl(process.env.CONTROL_PLANE_URL || DEFAULT_CONTROL_PLANE);
   const STATE_FILE = process.env.AGENT_STATE_FILE || path.join(DATA_DIR, 'agent.json');
-  if (!CONTROL_PLANE) { console.error(`CONTROL_PLANE_URL is required (env or ${CONFIG_FILE})`); process.exit(1); }
 
   const { executeOp } = require('../src/services/panos/ops');
   const { createStatus, startStatusServer } = require('./status');
@@ -218,7 +211,7 @@ function agent() {
   let bearer = null; // set once enrolled
   const port = statusPort();
   if (port) {
-    const setup = createSetup({ port, actions: setupActions() });
+    const setup = createSetup({ port, actions: setupActions(), connect: connectActions() });
     startStatusServer(status, port, { setup, bind: process.env.AGENT_STATUS_BIND || '127.0.0.1' });
   }
 
@@ -371,44 +364,101 @@ function agent() {
     return p.firewallId ? { ...result, keyStored: keystore.has(p.firewallId) } : result;
   }
 
-  // Network errors and 5xx are retried (the host may boot before its network is
-  // up); a 4xx means the token is bad or already used, which retrying won't fix.
-  async function enroll() {
-    const token = process.env.ENROLL_TOKEN;
-    if (!token) throw new Error('no saved credentials and ENROLL_TOKEN not set');
+  // --- enrollment -------------------------------------------------------------
+
+  let enrollWaiter = null;   // resolves with creds when a token is entered on /connect
+  let needsReason = null;
+
+  function saveControlPlane(url) {
+    const file = readJson(CONFIG_FILE) || {};
+    file.CONTROL_PLANE_URL = url;
+    delete file.ENROLL_TOKEN;
+    try { writeJson(CONFIG_FILE, file); } catch (err) { console.warn(`[agent] could not update ${CONFIG_FILE}: ${err.message}`); }
+  }
+
+  /** One enrollment attempt. Throws a readable error; err.retry marks network/5xx problems. */
+  async function enrollOnce(url, token) {
+    let res;
+    const prev = CONTROL_PLANE;
+    CONTROL_PLANE = url;
+    try {
+      res = await api('/api/agent/enroll', { method: 'POST', body: { token, version: VERSION } });
+    } catch (err) {
+      CONTROL_PLANE = prev;
+      throw Object.assign(new Error(`Can't reach the portal at ${url}: ${err.cause?.message || err.message}`), { retry: true });
+    }
+    if (res.ok) {
+      const creds = await res.json(); // { agentId, agentSecret }
+      fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
+      writeJson(STATE_FILE, creds);
+      saveControlPlane(url);
+      status.set({ controlPlane: url });
+      console.log(`[agent] enrolled as ${creds.agentId} with ${url}`);
+      return creds;
+    }
+    CONTROL_PLANE = prev;
+    if (res.status < 500) {
+      throw new Error('The portal rejected that enrollment token: it may be mistyped or already used. '
+        + 'In the portal, choose Reinstall on the agent to get a new one.');
+    }
+    throw Object.assign(new Error(`The portal returned HTTP ${res.status}; try again shortly.`), { retry: true });
+  }
+
+  // Unattended installs may supply ENROLL_TOKEN; network errors are retried
+  // because the machine may boot before its network is up.
+  async function enrollFromEnv(token) {
     status.set({ phase: 'enrolling' });
     let backoff = 1000;
     for (;;) {
-      let res;
       try {
-        res = await api('/api/agent/enroll', { method: 'POST', body: { token, version: VERSION } });
+        return await enrollOnce(CONTROL_PLANE, token);
       } catch (err) {
+        if (!err.retry) throw err;
         console.error(`[agent] enrollment: ${err.message}; retrying in ${Math.round(backoff / 1000)}s`);
-        status.error(`can't reach CertPortal: ${err.cause?.message || err.message}`);
+        status.error(err.message);
+        await sleep(backoff);
+        backoff = Math.min(backoff * 2, 30000);
       }
-      if (res && res.ok) {
-        const creds = await res.json(); // { agentId, agentSecret }
-        fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
-        writeJson(STATE_FILE, creds);
-        forgetEnrollToken();
-        console.log(`[agent] enrolled as ${creds.agentId}`);
-        return creds;
-      }
-      if (res && res.status < 500) {
-        throw new Error(`CertPortal rejected the enrollment token (HTTP ${res.status} ${await res.text()}). `
-          + 'It may already be used; add a new agent in the portal and reinstall with its token.');
-      }
-      if (res) {
-        console.error(`[agent] enrollment: HTTP ${res.status}; retrying in ${Math.round(backoff / 1000)}s`);
-        status.error(`enrollment: CertPortal returned HTTP ${res.status}`);
-      }
-      await sleep(backoff);
-      backoff = Math.min(backoff * 2, 30000);
     }
+  }
+
+  // Wait for someone to enter a token on the local page.
+  function waitForToken(reason) {
+    needsReason = reason || null;
+    status.set({ phase: 'needs_enrollment' });
+    if (reason) status.error(reason);
+    console.log(`[agent] waiting for an enrollment token on http://127.0.0.1:${port}/connect${reason ? ` (${reason})` : ''}`);
+    return new Promise((resolve) => { enrollWaiter = resolve; });
+  }
+
+  function connectActions() {
+    return {
+      state: () => ({ connected: !!bearer, controlPlane: CONTROL_PLANE, reason: needsReason }),
+      async enroll({ url, token }) {
+        url = normalizeUrl(url);
+        token = String(token || '').trim();
+        if (!/^https?:\/\/[^\s/]+/i.test(url)) throw new Error('Enter the portal address, e.g. https://firewallcerts.com');
+        if (!token) throw new Error('Enter the enrollment token.');
+        status.set({ phase: 'enrolling' });
+        let creds;
+        try {
+          creds = await enrollOnce(url, token);
+        } catch (err) {
+          status.set({ phase: bearer ? 'running' : 'needs_enrollment' });
+          throw err;
+        }
+        bearer = `${creds.agentId}.${creds.agentSecret}`;
+        needsReason = null;
+        status.set({ phase: 'running', agentId: creds.agentId, lastError: null });
+        if (enrollWaiter) { const w = enrollWaiter; enrollWaiter = null; w(creds); }
+        return creds;
+      },
+    };
   }
 
   async function runOnce() {
     // long-poll for a job
+    if (!bearer) { await sleep(1000); return; }  // being re-enrolled from the page
     let res;
     try {
       res = await api('/api/agent/jobs', { auth: bearer, timeoutMs: 35000 });
@@ -435,12 +485,25 @@ function agent() {
     await api(`/api/agent/jobs/${job.id}/result`, { method: 'POST', auth: bearer, body: outcome });
   }
 
+  async function obtainCreds(reason) {
+    if (!reason && process.env.ENROLL_TOKEN) {
+      try {
+        return await enrollFromEnv(process.env.ENROLL_TOKEN);
+      } catch (err) {
+        if (!port) throw err;
+        return waitForToken(err.message);
+      }
+    }
+    if (!port) throw new Error(reason || 'not enrolled: set ENROLL_TOKEN or enable the status page (AGENT_STATUS_PORT) to enter a token');
+    return waitForToken(reason);
+  }
+
   async function main() {
     let creds = readJson(STATE_FILE);
-    if (!creds) creds = await enroll();
+    if (!creds) creds = await obtainCreds();
     bearer = `${creds.agentId}.${creds.agentSecret}`;
     status.set({ phase: 'running', agentId: creds.agentId });
-    console.log(`[agent] CertPortal agent ${VERSION} → ${CONTROL_PLANE} (agent ${creds.agentId})`);
+    console.log(`[agent] agent ${VERSION} → ${CONTROL_PLANE} (agent ${creds.agentId})`);
 
     let backoff = 1000;
     for (;;) {
@@ -448,9 +511,16 @@ function agent() {
         await runOnce();
         backoff = 1000; // reset on success
       } catch (err) {
-        if (err.reauth) return fatal('CertPortal rejected this agent\'s credentials (was it deleted in the portal?). Reinstall with a new enrollment token.');
+        if (err.reauth) {
+          // deleted in the portal, or reinstalled elsewhere with a new token
+          bearer = null;
+          creds = await obtainCreds('The portal no longer accepts this agent\'s credentials (it was deleted, or reconnected on another machine). Enter a new enrollment token to reconnect.');
+          bearer = `${creds.agentId}.${creds.agentSecret}`;
+          status.set({ phase: 'running', agentId: creds.agentId });
+          continue;
+        }
         console.error(`[agent] ${err.message}; retrying in ${Math.round(backoff / 1000)}s`);
-        status.error(err.cause?.message ? `can't reach CertPortal: ${err.cause.message}` : err.message);
+        status.error(err.cause?.message ? `can't reach the portal: ${err.cause.message}` : err.message);
         await sleep(backoff);
         backoff = Math.min(backoff * 2, 30000);
       }

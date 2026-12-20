@@ -28,6 +28,23 @@ async function createAgent(orgId, name) {
   return { agentId: rows[0].id, enrollmentToken: token };
 }
 
+/**
+ * Issue a fresh one-time token for an existing agent, for reinstalling it (new
+ * machine, broken install) or for a token that was lost before installing.
+ * Replaces any earlier unused token. The agent's current credentials keep
+ * working until the new token is used, so pressing this by mistake doesn't
+ * cut off a working agent; enrolling with it replaces them.
+ */
+async function reissueToken(orgId, agentId) {
+  const token = crypto.randomBytes(24).toString('base64url');
+  const { rows } = await query(
+    'UPDATE agents SET enrollment_token_hash = $3 WHERE id = $1 AND org_id = $2 RETURNING name',
+    [agentId, orgId, sha256(token)]
+  );
+  if (!rows[0]) return null;
+  return { name: rows[0].name, enrollmentToken: token };
+}
+
 /** Exchange an enrollment token for a permanent agent secret. */
 async function enroll({ token, version }) {
   const { rows } = await query('SELECT * FROM agents WHERE enrollment_token_hash = $1', [sha256(token)]);
@@ -77,10 +94,19 @@ async function enqueue(agentId, orgId, op, payload) {
 }
 
 /** Atomically lease the next queued job for an agent (or null). */
-async function leaseNext(agentId) {
+/**
+ * Lease the next queued job. secretHash is the credential the poll was
+ * authenticated with: if the agent has re-enrolled since (reinstall), the old
+ * installation's in-flight poll must not take jobs, so this returns 'revoked'.
+ */
+async function leaseNext(agentId, secretHash) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    if (secretHash) {
+      const cur = await client.query('SELECT agent_secret_hash FROM agents WHERE id = $1 FOR SHARE', [agentId]);
+      if (!cur.rows[0] || cur.rows[0].agent_secret_hash !== secretHash) { await client.query('COMMIT'); return 'revoked'; }
+    }
     const { rows } = await client.query(
       `SELECT id, op, payload_encrypted FROM agent_jobs
        WHERE agent_id = $1 AND status = 'queued'
@@ -129,6 +155,7 @@ async function awaitResult(jobId, { timeoutMs = 40000, pollMs = 400 } = {}) {
 }
 
 module.exports = {
+  reissueToken,
   createAgent, enroll, authenticate, touch,
   enqueue, leaseNext, complete, awaitResult,
 };

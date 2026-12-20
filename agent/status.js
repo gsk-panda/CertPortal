@@ -16,7 +16,7 @@ function createStatus(info) {
   const state = {
     ...info,                 // version, controlPlane, agentName
     startedAt: new Date().toISOString(),
-    phase: 'starting',       // starting | enrolling | running | stopped
+    phase: 'starting',       // starting | needs_enrollment | enrolling | running | stopped
     agentId: null,
     lastContactAt: null,     // last successful response from the portal
     lastError: null,
@@ -52,6 +52,7 @@ function ago(iso) {
 
 function headline(s) {
   if (s.connected) return ['ok', 'Connected', 'The agent is talking to CertPortal and waiting for work.'];
+  if (s.phase === 'needs_enrollment') return ['warn', 'Not connected yet', s.lastError || 'Enter the enrollment token from the portal to connect this agent.'];
   if (s.phase === 'enrolling') return ['warn', 'Enrolling', 'Registering this agent with CertPortal using the enrollment token.'];
   if (s.phase === 'starting') return ['warn', 'Starting', 'The agent is starting up.'];
   if (s.phase === 'stopped') return ['bad', 'Stopped', s.lastError || 'The agent has stopped.'];
@@ -92,7 +93,9 @@ function page(s) {
     <div class="state"><span class="dot"></span>${esc(title)}</div>
     <div class="detail">${esc(detail)}</div>
     <table>${rows}</table>
-    <a class="setup" href="/firewalls">Add or manage firewalls →</a>
+    ${s.phase === 'needs_enrollment'
+      ? '<a class="setup" href="/connect">Connect this agent →</a>'
+      : '<a class="setup" href="/firewalls">Add or manage firewalls →</a> &nbsp; <a class="dim" href="/connect">Use a new enrollment token</a>'}
   </div>
   <footer>Updates every 5 seconds. Shown only on this machine.</footer>
 </main></body></html>`;
@@ -107,7 +110,7 @@ function startStatusServer(status, port, { setup = null, bind = '127.0.0.1' } = 
   const server = http.createServer((req, res) => {
     const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY' };
     if (!allowedHosts.has(String(req.headers.host).toLowerCase())) { res.writeHead(403, headers); return res.end(); }
-    if (setup && /^\/firewalls(\/|$|\?)/.test(req.url)) {
+    if (setup && /^\/(firewalls|connect)(\/|$|\?)/.test(req.url)) {
       return setup.handle(req, res, { ...headers, 'referrer-policy': 'no-referrer' }).then((handled) => {
         if (!handled) { res.writeHead(404, headers); res.end(); }
       }).catch((err) => {
@@ -130,7 +133,7 @@ function startStatusServer(status, port, { setup = null, bind = '127.0.0.1' } = 
   });
   server.on('error', (err) => console.warn(`[agent] status page unavailable on 127.0.0.1:${port}: ${err.message}`));
   server.listen(port, bind, () => console.log(`[agent] status page at http://127.0.0.1:${port}/`));
-  server.unref();
+  // keeps the process alive while it waits for a token to be entered here
   return server;
 }
 

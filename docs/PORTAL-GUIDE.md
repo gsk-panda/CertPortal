@@ -164,11 +164,20 @@ to CertPortal and LAN access to the firewalls' management interfaces; nothing
 is opened inbound.
 
 - **Agents → Add agent** — give it a name (e.g. the site). The page then shows
-  a one-time enrollment token and the exact install command: the Windows MSI
-  (**Download certportal-agent.msi**) or a `docker run` line. The token works
-  once: after the agent enrolls it gets its own long-lived credential.
+  the portal address and a one-time **enrollment token**, with a download link
+  for the Windows installer and a `docker run` line for Linux. Install the
+  agent, open its page on that machine (**CertPortal Agent Status** in the Start
+  menu), choose **Connect this agent** and paste the two values. After it
+  connects it gets its own long-lived credential.
+- **Reinstall** — if an agent breaks, moves to another machine, or its token was
+  lost before installing, choose **Reinstall** (or **New token**) to get a new
+  token, install again and connect with it. The agent keeps its identity and
+  firewalls; its old installation works until the new token is used. On a
+  different machine, re-enter each firewall's login on the agent's firewall
+  page afterwards (those firewalls show `login needed`).
 - The **Agents** table shows each agent's status (`awaiting enrollment` until
-  it's installed, then `active`), version, **Last seen** (its most recent
+  it's installed, then `active`; `reinstall token issued` while a new token is
+  unused), version, **Last seen** (its most recent
   check-in; a running agent checks in at least every 30 seconds) and how many
   firewalls it serves.
 - **Delete** removes the agent's access immediately. Its firewalls stay listed
@@ -360,9 +369,9 @@ it's still checking in)
    CNAME delegation if you'd rather not share any.
 3. **Domains → Add** — enter the FQDN, create the verification TXT record,
    click **Verify** (plus the one-time CNAME if using delegation).
-4. **Agents → Add agent**, install it in your network with the command shown,
-   then on that machine open **CertPortal Agent Status → Add or manage
-   firewalls** and add each firewall (address + dedicated Superuser login).
+4. **Agents → Add agent**, install the agent in your network, connect it on its
+   page with the token shown, then choose **Add or manage firewalls** and add
+   each firewall (address + dedicated Superuser login).
 5. **Certificates → New** — pick domain/wildcard/SANs, select firewalls,
    optionally bind an SSL/TLS profile and GP portal/gateway, set a validation
    endpoint, and issue.

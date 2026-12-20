@@ -5,27 +5,30 @@
 
 <% if (newAgent) { %>
 <div class="panel req-panel">
-  <h3 style="margin-top:0">Agent “<%= newAgent.name %>” created — enroll it now</h3>
-  <p style="font-size:.9rem">Install the agent on a Windows or Linux host inside the network that can reach your firewalls. It connects
-  <strong>out</strong> to <span class="mono"><%= controlPlaneUrl %></span>; nothing inbound is opened. This enrollment
-  token is shown once.</p>
+  <h3 style="margin-top:0"><%= newAgent.reinstall ? 'Reinstall token for' : 'Agent' %> “<%= newAgent.name %>”<%= newAgent.reinstall ? '' : ' created' %></h3>
+  <p style="font-size:.9rem">You'll enter these two values on the agent after installing it. The token works once and is shown
+  only now; if you lose it, choose <strong>Reinstall</strong> on this agent to get a new one.</p>
+  <dl class="kv">
+    <dt>Portal address</dt><dd><div class="record-box" data-copy><%= controlPlaneUrl %></div></dd>
+    <dt>Enrollment token</dt><dd><div class="record-box" data-copy><%= newAgent.token %></div></dd>
+  </dl>
+  <% if (newAgent.reinstall) { %>
+  <p style="font-size:.85rem;color:var(--text-dim)">The agent's current installation keeps working until this token is used.
+  Once a reinstalled agent connects with it, the old installation is disconnected. Its firewalls stay assigned; if the new
+  installation is on a different machine, re-enter each firewall's login on the agent's firewall page.</p>
+  <% } %>
   <h4>Windows</h4>
-  <p style="font-size:.85rem"><a class="btn small" href="<%= agentMsiUrl %>">Download certportal-agent.msi</a></p>
-  <p style="font-size:.85rem">Then open PowerShell as administrator in the folder you saved it to and run this. It installs and
-  starts the <span class="mono">CertPortal Agent</span> Windows service and writes an install log next to the MSI.</p>
-  <div class="record-box" data-copy>msiexec /i certportal-agent.msi CONTROL_PLANE_URL=<%= controlPlaneUrl %> ENROLL_TOKEN=<%= newAgent.token %> AGENT_NAME="<%= newAgent.name %>" /qb /l*v certportal-agent-install.log</div>
-  <p style="font-size:.85rem;color:var(--text-dim)">When it's running, open <strong>CertPortal Agent Status</strong> from the Start menu.
-  It shows whether the agent is connected, and <strong>Add or manage firewalls</strong> is where you add your firewalls.</p>
+  <ol style="font-size:.9rem;line-height:1.7">
+    <li><a class="btn small" href="<%= agentMsiUrl %>">Download certportal-agent.msi</a> and open it on a PC or server that can
+      reach your firewalls (Windows 10/11 or Server 2016+, 64-bit). It installs and starts the agent as a Windows service.</li>
+    <li>Open <strong>CertPortal Agent Status</strong> from the Start menu and choose <strong>Connect this agent</strong>.</li>
+    <li>Paste the portal address and enrollment token above, then select <strong>Connect</strong>.</li>
+    <li>Choose <strong>Add or manage firewalls</strong> to add your firewalls.</li>
+  </ol>
   <h4>Linux (Docker)</h4>
-  <div class="record-box" data-copy>docker run -d --name certportal-agent --restart unless-stopped \
-  -e CONTROL_PLANE_URL=<%= controlPlaneUrl %> \
-  -e ENROLL_TOKEN=<%= newAgent.token %> \
-  -e AGENT_NAME="<%= newAgent.name %>" \
-  -p 127.0.0.1:47801:47801 \
-  -v certportal-agent:/data \
-  certportal/agent:latest</div>
-  <p style="font-size:.85rem;color:var(--text-dim)">Then open <span class="mono">http://127.0.0.1:47801/firewalls</span> on the Docker host
-  to add your firewalls. The page is published on that host's loopback only.</p>
+  <div class="record-box" data-copy>docker run -d --name certportal-agent --restart unless-stopped -p 127.0.0.1:47801:47801 -v certportal-agent:/data certportal/agent:latest</div>
+  <p style="font-size:.85rem;color:var(--text-dim)">Then open <span class="mono">http://127.0.0.1:47801/</span> on that host,
+  choose <strong>Connect this agent</strong> and paste the two values above.</p>
 </div>
 <% } %>
 
@@ -37,12 +40,17 @@
       <td><strong><%= a.name %></strong></td>
       <td>
         <% if (a.awaiting_enrollment) { %><span class="badge yellow">awaiting enrollment</span>
+        <% } else if (a.reinstall_pending) { %><span class="badge <%= a.status === 'active' ? 'green' : 'gray' %>"><%= a.status %></span> <span class="badge yellow">reinstall token issued</span>
         <% } else { %><span class="badge <%= a.status === 'active' ? 'green' : 'gray' %>"><%= a.status %></span><% } %>
       </td>
       <td class="dim"><%= a.version || '—' %></td>
       <td><%= a.firewall_count %></td>
       <td class="dim"><%= a.last_seen ? new Date(a.last_seen).toISOString().slice(0,16).replace('T',' ') : 'never' %></td>
-      <td>
+      <td style="white-space:nowrap">
+        <form class="inline" method="post" action="/agents/<%= a.id %>/reinstall" data-confirm="Get a new enrollment token for <%= a.name %>? Use it to reinstall the agent; the current installation keeps working until the token is used.">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn small" type="submit"><%= a.awaiting_enrollment ? 'New token' : 'Reinstall' %></button>
+        </form>
         <form class="inline" method="post" action="/agents/<%= a.id %>/delete" data-confirm="Delete agent <%= a.name %>? Its <%= a.firewall_count %> firewall(s) stay listed but can't be reached until you add them again from another agent.">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <button class="btn small danger" type="submit">Delete</button>
@@ -56,15 +64,17 @@
 
 <h2>Install the agent</h2>
 <p style="font-size:.9rem">The agent runs inside your network and reaches your firewalls over the LAN. It also keeps each firewall's
-API key, so firewall logins never leave your network. Create an agent below to get its one-time enrollment token and the exact
-install command, then add firewalls from the agent's own page.</p>
-<ul style="font-size:.9rem">
-  <li><strong>Windows:</strong> <a href="<%= agentMsiUrl %>">Download certportal-agent.msi</a> (Windows 10/11 or Server 2016+, 64-bit), then run
-  <span class="mono">msiexec /i certportal-agent.msi CONTROL_PLANE_URL=<%= controlPlaneUrl %> ENROLL_TOKEN=&lt;token&gt; AGENT_NAME="&lt;name&gt;" /qb</span> as administrator.
-  To update, run the new MSI; the agent keeps its enrollment. To remove it, uninstall <em>CertPortal Agent</em> in Settings → Apps.</li>
-  <li><strong>Linux:</strong> run the <span class="mono">certportal/agent</span> Docker image (command shown when you create the agent), then open
-  <span class="mono">http://127.0.0.1:47801/firewalls</span> on that host.</li>
-</ul>
+API key, so firewall logins never leave your network.</p>
+<ol style="font-size:.9rem;line-height:1.7">
+  <li>Add an agent below. The portal shows its enrollment token.</li>
+  <li>Install it: <a href="<%= agentMsiUrl %>">download certportal-agent.msi</a> for Windows, or run the Docker image on Linux.</li>
+  <li>On that machine, open the agent's page (<strong>CertPortal Agent Status</strong> in the Start menu, or
+    <span class="mono">http://127.0.0.1:47801/</span>), choose <strong>Connect this agent</strong> and paste the token.</li>
+  <li>Add your firewalls on the agent's page.</li>
+</ol>
+<p style="font-size:.85rem;color:var(--text-dim)">To update an agent, run the newer MSI over it; it stays connected. If an agent breaks
+or moves to another machine, choose <strong>Reinstall</strong> to get a new token for it. To remove one, uninstall
+<em>CertPortal Agent</em> in Settings → Apps and delete it here.</p>
 
 <h2>Add agent</h2>
 <form method="post" action="/agents" class="stack">
