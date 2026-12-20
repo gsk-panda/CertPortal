@@ -19,7 +19,7 @@ jobs:
       # set these repo secrets to sign with Azure Trusted Signing; unsigned otherwise
       SIGNING_CONFIGURED: ${{ secrets.AZURE_CLIENT_ID != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -76,7 +76,7 @@ jobs:
     needs: build
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -109,7 +109,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Release tag
         id: tag
         run: echo "tag=agent-v$(node -p "require('./agent/package.json').version")" >> "$GITHUB_OUTPUT"
