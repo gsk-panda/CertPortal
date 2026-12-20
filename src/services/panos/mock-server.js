@@ -9,7 +9,7 @@
  *
  * It also runs a fake "GlobalProtect portal" TLS listener on port+1.
  * After an imported keypair is committed the listener serves that exact
- * certificate, so CertPortal's post-deploy TLS validation exercises the
+ * certificate, so FirewallCerts's post-deploy TLS validation exercises the
  * real code path end-to-end.
  */
 

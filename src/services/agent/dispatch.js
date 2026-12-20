@@ -6,7 +6,7 @@
  * Every firewall is reached via an agent, and the agent holds the firewall's
  * API key: jobs carry the firewall id, never a key. The one exception is a
  * firewall added before keys moved to agents: its key is sent once, and when
- * the agent reports it has stored it, CertPortal deletes its own copy.
+ * the agent reports it has stored it, FirewallCerts deletes its own copy.
  */
 
 const { query } = require('../../db/pool');
@@ -40,7 +40,7 @@ async function runOp(firewall, op, params = {}) {
     const { keyStored, ...rest } = result;
     if (keyStored && legacyKey) {
       await query('UPDATE firewalls SET api_key_encrypted = NULL WHERE id = $1 AND api_key_encrypted = $2', [firewall.id, legacyKey]);
-      console.log(`[agent] ${firewall.name}: agent now holds the API key; removed CertPortal's copy`);
+      console.log(`[agent] ${firewall.name}: agent now holds the API key; removed FirewallCerts's copy`);
     }
     return rest;
   }

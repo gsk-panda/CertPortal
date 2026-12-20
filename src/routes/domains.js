@@ -57,7 +57,7 @@ router.post('/', requireOrgWrite,
         req.session.flash = { type: 'error', message: 'Unknown DNS provider.' };
         return res.redirect('/domains/new');
       }
-      const token = 'certportal-' + crypto.randomBytes(24).toString('hex');
+      const token = 'firewallcerts-' + crypto.randomBytes(24).toString('hex');
       const acmeDnsSub = provider.type === 'acme_dns_cname' ? crypto.randomUUID() : null;
       const { rows } = await query(
         `INSERT INTO domains (org_id, fqdn, dns_provider_id, verification_token, acme_dns_subdomain)

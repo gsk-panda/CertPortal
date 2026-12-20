@@ -51,12 +51,12 @@ function ago(iso) {
 }
 
 function headline(s) {
-  if (s.connected) return ['ok', 'Connected', 'The agent is talking to CertPortal and waiting for work.'];
+  if (s.connected) return ['ok', 'Connected', 'The agent is talking to FirewallCerts and waiting for work.'];
   if (s.phase === 'needs_enrollment') return ['warn', 'Not connected yet', s.lastError || 'Enter the enrollment token from the portal to connect this agent.'];
-  if (s.phase === 'enrolling') return ['warn', 'Enrolling', 'Registering this agent with CertPortal using the enrollment token.'];
+  if (s.phase === 'enrolling') return ['warn', 'Enrolling', 'Registering this agent with FirewallCerts using the enrollment token.'];
   if (s.phase === 'starting') return ['warn', 'Starting', 'The agent is starting up.'];
   if (s.phase === 'stopped') return ['bad', 'Stopped', s.lastError || 'The agent has stopped.'];
-  return ['bad', 'Not connected', s.lastError ? `Last error: ${s.lastError}` : 'The agent has not reached CertPortal yet.'];
+  return ['bad', 'Not connected', s.lastError ? `Last error: ${s.lastError}` : 'The agent has not reached FirewallCerts yet.'];
 }
 
 function page(s) {
@@ -80,7 +80,7 @@ function page(s) {
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="refresh" content="5">
-<title>CertPortal Agent — ${esc(title)}</title>
+<title>FirewallCerts Agent — ${esc(title)}</title>
 <style>${STYLES}
   .state { display:flex; align-items:center; gap:10px; font-size:22px; font-weight:650; }
   .dot { width:12px; height:12px; border-radius:50%; background:var(--${tone}); box-shadow:0 0 0 4px color-mix(in srgb, var(--${tone}) 20%, transparent); }
@@ -89,7 +89,7 @@ function page(s) {
 </style></head>
 <body><main>
   <div class="card">
-    <h1>CERTPORTAL AGENT</h1>
+    <h1>FIREWALLCERTS AGENT</h1>
     <div class="state"><span class="dot"></span>${esc(title)}</div>
     <div class="detail">${esc(detail)}</div>
     <table>${rows}</table>

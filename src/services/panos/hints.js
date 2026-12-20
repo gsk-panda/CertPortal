@@ -13,16 +13,16 @@ function panosHint(message) {
     return "The account's admin role is missing an XML API permission (Operational Requests). Grant it, or give the account the Superuser role.";
   }
   if (/invalid credential|invalid api key/i.test(m)) {
-    return 'The API key was rejected. Edit this firewall and re-key it using username + password so CertPortal generates a fresh key, and confirm the address points at this firewall.';
+    return 'The API key was rejected. Edit this firewall and re-key it using username + password so FirewallCerts generates a fresh key, and confirm the address points at this firewall.';
   }
   if (/timeout|ETIMEDOUT|EHOSTUNREACH|ECONNREFUSED|ENOTFOUND|socket hang up|EAI_AGAIN/i.test(m)) {
-    return 'CertPortal could not reach the firewall management API over HTTPS (TCP 443). Confirm the address is correct, the portal IP is permitted, and 443 reaches the management/XML-API interface.';
+    return 'FirewallCerts could not reach the firewall management API over HTTPS (TCP 443). Confirm the address is correct, the portal IP is permitted, and 443 reaches the management/XML-API interface.';
   }
   if (/key does not match|does not match certificate/i.test(m)) {
     return 'The certificate and private key do not match — retry the deployment; if it persists, re-issue the certificate.';
   }
   if (/certificate.*already exists|object.*exists/i.test(m)) {
-    return 'A conflicting object name exists on the firewall. Remove it or let CertPortal overwrite on the next deploy.';
+    return 'A conflicting object name exists on the firewall. Remove it or let FirewallCerts overwrite on the next deploy.';
   }
   return '';
 }

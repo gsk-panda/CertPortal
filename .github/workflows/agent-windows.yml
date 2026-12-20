@@ -52,7 +52,7 @@ jobs:
             --keystore "${{ secrets.TRUSTED_SIGNING_ENDPOINT }}" --storepass "$SIGN_TOKEN" \
             --alias "${{ secrets.TRUSTED_SIGNING_ACCOUNT }}/${{ secrets.TRUSTED_SIGNING_PROFILE }}" \
             --tsaurl http://timestamp.acs.microsoft.com/ --tsmode RFC3161 \
-            agent/windows/dist/certportal-agent.exe agent/windows/dist/certportal-agent-service.exe
+            agent/windows/dist/firewallcerts-agent.exe agent/windows/dist/firewallcerts-agent-service.exe
 
       - name: Build MSI
         working-directory: agent
@@ -65,12 +65,12 @@ jobs:
             --keystore "${{ secrets.TRUSTED_SIGNING_ENDPOINT }}" --storepass "$SIGN_TOKEN" \
             --alias "${{ secrets.TRUSTED_SIGNING_ACCOUNT }}/${{ secrets.TRUSTED_SIGNING_PROFILE }}" \
             --tsaurl http://timestamp.acs.microsoft.com/ --tsmode RFC3161 \
-            agent/windows/dist/certportal-agent.msi
+            agent/windows/dist/firewallcerts-agent.msi
 
       - uses: actions/upload-artifact@v4
         with:
-          name: certportal-agent-msi
-          path: agent/windows/dist/certportal-agent.msi
+          name: firewallcerts-agent-msi
+          path: agent/windows/dist/firewallcerts-agent.msi
 
   install-test:
     needs: build
@@ -84,10 +84,15 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: certportal-agent-msi
+          name: firewallcerts-agent-msi
+
+      - name: Get the last CertPortal-named agent (for the upgrade test)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download agent-v1.3.0 --repo ${{ github.repository }} --pattern certportal-agent.msi --dir legacy
 
       - name: Install test
-        run: pwsh agent/windows/test/install-test.ps1 -Msi certportal-agent.msi
+        run: pwsh agent/windows/test/install-test.ps1 -Msi firewallcerts-agent.msi -LegacyMsi legacy/certportal-agent.msi
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -110,11 +115,11 @@ jobs:
         run: echo "tag=agent-v$(node -p "require('./agent/package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
-          name: certportal-agent-msi
+          name: firewallcerts-agent-msi
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.tag }}
-          name: CertPortal Agent ${{ steps.tag.outputs.tag }}
+          name: FirewallCerts Agent ${{ steps.tag.outputs.tag }}
           target_commitish: ${{ github.sha }}
           make_latest: true
-          files: certportal-agent.msi
+          files: firewallcerts-agent.msi

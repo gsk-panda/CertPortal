@@ -1,5 +1,5 @@
 {
-  "name": "certportal",
+  "name": "firewallcerts",
   "version": "0.1.0",
   "description": "Automated SSL/TLS certificate lifecycle management for Palo Alto Networks firewalls",
   "main": "src/server.js",

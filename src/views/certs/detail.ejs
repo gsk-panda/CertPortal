@@ -15,7 +15,7 @@
 <div class="panel">
   <h3 style="margin-top:0">Action required — create these TXT records</h3>
   <p style="font-size:.9rem">This certificate uses a <strong>manual</strong> DNS provider. Create the records below, then confirm.
-  CertPortal will watch the authoritative nameservers and continue automatically.</p>
+  FirewallCerts will watch the authoritative nameservers and continue automatically.</p>
   <% cert.pending_challenges.forEach(ch => { %>
     <div class="record-box" data-copy><%= ch.name %>.  IN  TXT  "<%= ch.value %>"</div>
   <% }) %>

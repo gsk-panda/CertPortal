@@ -1,4 +1,4 @@
-# CertPortal
+# FirewallCerts
 
 Multi-tenant automation of the SSL/TLS certificate lifecycle for Palo Alto
 Networks firewalls, built for the 47-day-certificate era (CA/B Forum SC-081).
@@ -9,13 +9,13 @@ commit → post-deploy TLS validation. Zero manual steps after onboarding.
 
 ```mermaid
 flowchart LR
-  subgraph cloud["CertPortal (cloud or on-prem host)"]
+  subgraph cloud["FirewallCerts (cloud or on-prem host)"]
     portal["Portal app<br/>web UI · scheduler · job queue"]
     db[("Postgres<br/>certs · domains · audit")]
     portal --- db
   end
   subgraph lan["Customer network"]
-    agent["CertPortal agent<br/>Windows service or Docker<br/>holds firewall API keys"]
+    agent["FirewallCerts agent<br/>Windows service or Docker<br/>holds firewall API keys"]
     fw["PAN-OS firewall<br/>management API"]
     admin(["Admin on the agent's machine"])
   end
@@ -57,7 +57,7 @@ sequenceDiagram
   S->>LE: validate, finalize (new key + CSR)
   LE-->>S: certificate + chain
   S->>A: deploy job (cert + encrypted key, firewall id)
-  A->>F: import keypair as certportal-fqdn, using its own API key
+  A->>F: import keypair as firewallcerts-fqdn, using its own API key
   A->>F: commit, poll job
   A->>F: TLS connect to the validation endpoint, compare serial
   A-->>S: result (commit job, validation ok)
@@ -96,7 +96,7 @@ page) → certificate.
 | `ACME_DIRECTORY` | `staging` | `staging` \| `production` \| raw URL |
 | `ACME_DIRECTORY_URL` | — | Overrides the above (Pebble in tests) |
 | `ACME_INSECURE` | `false` | Skip ACME TLS verification (**Pebble only**) |
-| `ACME_DNS_ZONE` | `acme.certportal.example` | CNAME-delegation validation zone |
+| `ACME_DNS_ZONE` | `acme.firewallcerts.example` | CNAME-delegation validation zone |
 | `ACME_DNS_PUBLIC_IP` | `192.0.2.1` | A record for `ns1.<zone>` |
 | `ACME_DNS_PORT` | `0` (off) | UDP port of the built-in DNS responder |
 | `VERIFY_DNS_SERVER` | — | Override resolver for TXT checks (tests) |
@@ -146,7 +146,7 @@ rate limits). When onboarding is proven:
 
 Nothing needs to be opened inbound to the customer network.
 
-## PAN-OS admin account for CertPortal
+## PAN-OS admin account for FirewallCerts
 
 **Importing a certificate keypair (certificate + private key) via the XML API
 requires the Superuser role.** PAN-OS deliberately gates private-key import
@@ -157,20 +157,20 @@ keypair import step fails with *"You need superuser privileges to do that."*
 Recommended setup:
 
 - Create a **dedicated** administrator (Device → Administrators) with
-  **Role = Superuser**, used only by CertPortal. Do not reuse an interactive
+  **Role = Superuser**, used only by FirewallCerts. Do not reuse an interactive
   admin login. Enter its username/password once on the agent's local firewall
   page — the agent calls `type=keygen` over the LAN and keeps the API key on
-  its own machine; neither the key nor the password reaches CertPortal.
+  its own machine; neither the key nor the password reaches FirewallCerts.
 - The key stays inside the customer network and every action is in the audit
   log, so a dedicated automation Superuser is the standard trade-off for cert
   automation.
 - Commit scope: if other admins work on the box, enable **partial commit
-  scoped to the API user** on the firewall entry in CertPortal so only its own
+  scoped to the API user** on the firewall entry in FirewallCerts so only its own
   changes are committed.
 
 Diagnosing role errors:
 
-| Symptom in CertPortal | Cause | Fix |
+| Symptom in FirewallCerts | Cause | Fix |
 |---|---|---|
 | Test: *"not authorized for user role"* | Role lacks XML API Operational Requests | Grant it, or use Superuser |
 | Deploy: *"You need superuser privileges to do that"* | Account is not a Superuser | Set the account's role to Superuser and commit |
@@ -181,21 +181,21 @@ Diagnosing role errors:
 For clients who will not hand over DNS API credentials: they create **one**
 permanent CNAME per domain and never touch DNS again.
 
-1. Pick a zone you control, e.g. `acme.certportal.example`, and set
-   `ACME_DNS_ZONE=acme.certportal.example`, `ACME_DNS_PORT=5353`,
+1. Pick a zone you control, e.g. `acme.firewallcerts.example`, and set
+   `ACME_DNS_ZONE=acme.firewallcerts.example`, `ACME_DNS_PORT=5353`,
    `ACME_DNS_PUBLIC_IP=<public IP of this app>`.
-2. Publish (in the `certportal.example` zone at your DNS host):
+2. Publish (in the `firewallcerts.example` zone at your DNS host):
    ```
-   acme.certportal.example.      NS   ns1.acme.certportal.example.
-   ns1.acme.certportal.example.  A    <public IP of this app>
+   acme.firewallcerts.example.      NS   ns1.acme.firewallcerts.example.
+   ns1.acme.firewallcerts.example.  A    <public IP of this app>
    ```
 3. Expose UDP 53 → the app's `ACME_DNS_PORT` (compose: uncomment the
    `53:5353/udp` port mapping; systemd: `AmbientCapabilities=CAP_NET_BIND_SERVICE`
    and `ACME_DNS_PORT=53`).
-4. In CertPortal the client adds a DNS provider of type **CNAME delegation**,
+4. In FirewallCerts the client adds a DNS provider of type **CNAME delegation**,
    registers the domain, and creates the CNAME shown on the domain page:
    ```
-   _acme-challenge.vpn.client.com.  CNAME  <uuid>.acme.certportal.example.
+   _acme-challenge.vpn.client.com.  CNAME  <uuid>.acme.firewallcerts.example.
    ```
    The **Check CNAME** button validates it. All future TXT validations happen
    inside the platform zone.
@@ -257,7 +257,7 @@ and use `localhost:9444` as the post-deploy validation endpoint.
 
 ## Internal (on-prem) deployment
 
-To run CertPortal entirely inside your network — no external site with API
+To run FirewallCerts entirely inside your network — no external site with API
 access, no inbound connections — use the internal kit in
 [`deploy/internal/`](deploy/internal/README.md). It runs the portal and an
 agent side by side on one host: the agent reaches the firewall over the LAN and
@@ -268,7 +268,7 @@ management certificate.
 
 ## RHEL 9 / systemd (no Docker)
 
-See `deploy/certportal.service` — install Node 22 + PostgreSQL 15/16, create
+See `deploy/firewallcerts.service` — install Node 22 + PostgreSQL 15/16, create
 the `certportal` user, `npm ci --omit=dev`, fill `.env`, enable the unit. Run
 an agent (Docker image or `node agent/index.js` as its own service) wherever it
 can reach the firewalls.
@@ -276,7 +276,7 @@ can reach the firewalls.
 ## Hosted deployment (AWS)
 
 `deploy/aws/` holds the single-instance setup used for
-`certportal.azotech.net`: Caddy + app + Postgres in Docker on EC2, secrets in
+`app.firewallcerts.com`: Caddy + app + Postgres in Docker on EC2, secrets in
 SSM Parameter Store. Update with `sudo /opt/certportal/deploy/aws/deploy.sh`
 (backs up the database, deploys `origin/main`, renders `.env` from Parameter
 Store, waits for the health check and rolls back automatically on failure).
@@ -288,7 +288,7 @@ Nightly database dumps go to S3 (`certportal-backup.timer`).
 - Renewal threshold defaults to 66% of lifetime (≈ day 31 for 47-day certs);
   configurable per organization.
 - PAN-OS deployments overwrite a fixed certificate object name
-  (`certportal-<fqdn>`) so SSL/TLS Service Profiles never need editing on
+  (`firewallcerts-<fqdn>`) so SSL/TLS Service Profiles never need editing on
   renewal. If an overwrite is ever rejected, fall back to versioned names +
   a `config action=set` of `<certificate>` on the profile (the client library
   already exposes `setSslTlsProfileCert`).

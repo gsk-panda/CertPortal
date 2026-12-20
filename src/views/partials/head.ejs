@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title><%= title %> · CertPortal</title>
+  <title><%= title %> · FirewallCerts</title>
   <link rel="stylesheet" href="/static/css/app.css">
 </head>
 <body>
 <div class="shell">
   <nav class="sidebar">
-    <div class="brand">CertPortal<span class="dot">●</span></div>
+    <div class="brand">FirewallCerts<span class="dot">●</span></div>
     <% if (user) { %>
       <% if (user.role === 'platform_admin') { %>
         <a class="nav <%= path.startsWith('/admin') ? 'active' : '' %>" href="/admin">Platform admin</a>

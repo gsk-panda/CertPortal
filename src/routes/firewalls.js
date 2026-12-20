@@ -82,7 +82,7 @@ router.get('/:id/edit', requireOrgWrite, async (req, res, next) => {
 });
 
 // Connection details (address, login, TLS check) are set on the agent;
-// the portal edits only how CertPortal deploys to this firewall.
+// the portal edits only how FirewallCerts deploys to this firewall.
 router.post('/:id', requireOrgWrite, validateBody(z.object({
   name: z.string().trim().min(1).max(80),
   ha_peer_address: z.string().trim().max(255).optional().or(z.literal('')),

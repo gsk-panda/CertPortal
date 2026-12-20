@@ -146,7 +146,7 @@ class PanosClient {
   async importKeypair({ name, certPem, chainPem = '', keyPemEncrypted, passphrase }) {
     const fileContent = [certPem.trim(), (chainPem || '').trim(), keyPemEncrypted.trim()]
       .filter(Boolean).join('\n') + '\n';
-    const boundary = '----certportal' + Math.random().toString(16).slice(2);
+    const boundary = '----firewallcerts' + Math.random().toString(16).slice(2);
     const body = Buffer.concat([
       Buffer.from(
         `--${boundary}\r\n` +

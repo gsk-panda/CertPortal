@@ -30,7 +30,7 @@
 <div class="panel">
   <h3 style="margin-top:0">CNAME delegation (one-time setup)</h3>
   <p style="font-size:.9rem">This domain uses CNAME delegation: create the record below <strong>once</strong> and all future
-  ACME validations happen inside <span class="mono"><%= acmeDnsZone %></span> (controlled by CertPortal). Your DNS never changes again —
+  ACME validations happen inside <span class="mono"><%= acmeDnsZone %></span> (controlled by FirewallCerts). Your DNS never changes again —
   wildcards and renewals included.</p>
   <div class="record-box" data-copy>_acme-challenge.<%= domain.fqdn %>.  IN  CNAME  <%= cnameTarget %>.</div>
   <form class="inline" method="post" action="/domains/<%= domain.id %>/check-cname">

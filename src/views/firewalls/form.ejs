@@ -18,12 +18,12 @@
   <label class="field">Display name
     <input type="text" name="name" required maxlength="80" value="<%= fw.name %>">
   </label>
-  <label class="field">HA peer management address (optional — CertPortal deploys to this member; PAN-OS config sync covers the peer)
+  <label class="field">HA peer management address (optional — FirewallCerts deploys to this member; PAN-OS config sync covers the peer)
     <input type="text" name="ha_peer_address" value="<%= fw.ha_peer_address || '' %>">
   </label>
   <label class="check">
     <input type="checkbox" name="partial_commit" <%= fw.partial_commit ? 'checked' : '' %>>
-    Partial commit scoped to the CertPortal admin (won't commit other admins' pending changes)
+    Partial commit scoped to the FirewallCerts admin (won't commit other admins' pending changes)
   </label>
   <div class="actions">
     <button class="btn primary" type="submit">Save changes</button>

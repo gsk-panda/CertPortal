@@ -93,18 +93,18 @@ async function findReattach(orgId, serial) {
 
 async function precheck(agentRow, { name, serial = null }) {
   const org = await orgFor(agentRow);
-  if (!org || org.status !== 'active') return { status: 403, error: 'Your CertPortal organization is suspended.' };
-  if (config.billing.enabled && !inGoodStanding(org)) return { status: 402, error: 'Your CertPortal subscription is not active. Renew it on the Billing page to add firewalls.' };
+  if (!org || org.status !== 'active') return { status: 403, error: 'Your FirewallCerts organization is suspended.' };
+  if (config.billing.enabled && !inGoodStanding(org)) return { status: 402, error: 'Your FirewallCerts subscription is not active. Renew it on the Billing page to add firewalls.' };
   const reattach = await findReattach(org.id, serial);
   const { rows: clash } = await query('SELECT id FROM firewalls WHERE org_id = $1 AND lower(name) = lower($2)', [org.id, name]);
   if (clash.length && (!reattach || clash[0].id !== reattach.id)) {
-    return { status: 409, error: `A firewall named "${name}" already exists in CertPortal. Choose another name.` };
+    return { status: 409, error: `A firewall named "${name}" already exists in FirewallCerts. Choose another name.` };
   }
   if (!reattach) {
     const plan = planForOrg(org);
     const { rows } = await query('SELECT count(*)::int AS n FROM firewalls WHERE org_id = $1', [org.id]);
     if (!withinLimit(plan, 'firewalls', rows[0].n)) {
-      return { status: 402, error: `Your ${plan.label} plan includes ${plan.limits.firewalls} firewall(s). Upgrade on the Billing page in CertPortal to add more.` };
+      return { status: 402, error: `Your ${plan.label} plan includes ${plan.limits.firewalls} firewall(s). Upgrade on the Billing page in FirewallCerts to add more.` };
     }
   }
   return { org, reattach };
@@ -167,7 +167,7 @@ router.post('/firewalls', requireAgent, async (req, res, next) => {
     });
     res.json({ id, name: b.name, reattached: !!r.reattach });
   } catch (err) {
-    if (err.code === '23505') return res.status(409).json({ error: 'A firewall with that name already exists in CertPortal. Choose another name.' });
+    if (err.code === '23505') return res.status(409).json({ error: 'A firewall with that name already exists in FirewallCerts. Choose another name.' });
     next(err);
   }
 });

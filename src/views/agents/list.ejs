@@ -19,14 +19,14 @@
   <% } %>
   <h4>Windows</h4>
   <ol style="font-size:.9rem;line-height:1.7">
-    <li><a class="btn small" href="<%= agentMsiUrl %>">Download certportal-agent.msi</a> and open it on a PC or server that can
+    <li><a class="btn small" href="<%= agentMsiUrl %>">Download firewallcerts-agent.msi</a> and open it on a PC or server that can
       reach your firewalls (Windows 10/11 or Server 2016+, 64-bit). It installs and starts the agent as a Windows service.</li>
-    <li>Open <strong>CertPortal Agent Status</strong> from the Start menu and choose <strong>Connect this agent</strong>.</li>
+    <li>Open <strong>FirewallCerts Agent Status</strong> from the Start menu and choose <strong>Connect this agent</strong>.</li>
     <li>Paste the portal address and enrollment token above, then select <strong>Connect</strong>.</li>
     <li>Choose <strong>Add or manage firewalls</strong> to add your firewalls.</li>
   </ol>
   <h4>Linux (Docker)</h4>
-  <div class="record-box" data-copy>docker run -d --name certportal-agent --restart unless-stopped -p 127.0.0.1:47801:47801 -v certportal-agent:/data certportal/agent:latest</div>
+  <div class="record-box" data-copy>docker run -d --name firewallcerts-agent --restart unless-stopped -p 127.0.0.1:47801:47801 -v firewallcerts-agent:/data firewallcerts/agent:latest</div>
   <p style="font-size:.85rem;color:var(--text-dim)">Then open <span class="mono">http://127.0.0.1:47801/</span> on that host,
   choose <strong>Connect this agent</strong> and paste the two values above.</p>
 </div>
@@ -58,7 +58,7 @@
       </td>
     </tr>
   <% }) %>
-  <% if (!agents.length) { %><tr><td colspan="6" class="empty">No agents yet. CertPortal reaches your firewalls through an agent, so add one first.</td></tr><% } %>
+  <% if (!agents.length) { %><tr><td colspan="6" class="empty">No agents yet. FirewallCerts reaches your firewalls through an agent, so add one first.</td></tr><% } %>
   </tbody>
 </table>
 
@@ -67,14 +67,14 @@
 API key, so firewall logins never leave your network.</p>
 <ol style="font-size:.9rem;line-height:1.7">
   <li>Add an agent below. The portal shows its enrollment token.</li>
-  <li>Install it: <a href="<%= agentMsiUrl %>">download certportal-agent.msi</a> for Windows, or run the Docker image on Linux.</li>
-  <li>On that machine, open the agent's page (<strong>CertPortal Agent Status</strong> in the Start menu, or
+  <li>Install it: <a href="<%= agentMsiUrl %>">download firewallcerts-agent.msi</a> for Windows, or run the Docker image on Linux.</li>
+  <li>On that machine, open the agent's page (<strong>FirewallCerts Agent Status</strong> in the Start menu, or
     <span class="mono">http://127.0.0.1:47801/</span>), choose <strong>Connect this agent</strong> and paste the token.</li>
   <li>Add your firewalls on the agent's page.</li>
 </ol>
 <p style="font-size:.85rem;color:var(--text-dim)">To update an agent, run the newer MSI over it; it stays connected. If an agent breaks
 or moves to another machine, choose <strong>Reinstall</strong> to get a new token for it. To remove one, uninstall
-<em>CertPortal Agent</em> in Settings → Apps and delete it here.</p>
+<em>FirewallCerts Agent</em> in Settings → Apps and delete it here.</p>
 
 <h2>Add agent</h2>
 <form method="post" action="/agents" class="stack">

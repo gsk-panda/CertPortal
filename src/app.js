@@ -46,7 +46,7 @@ function buildApp() {
 
   app.use(session({
     store: new PgSession({ pool, tableName: 'session' }),
-    name: 'certportal.sid',
+    name: 'firewallcerts.sid',
     secret: config.sessionSecret,
     resave: false,
     saveUninitialized: false,

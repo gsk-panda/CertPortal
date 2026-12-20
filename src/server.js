@@ -24,8 +24,8 @@ async function main() {
 
   const app = buildApp();
   const server = app.listen(config.port, () => {
-    console.log(`[certportal] listening on :${config.port} (${config.env})`);
-    console.log(`[certportal] ACME directory: ${config.acme.directoryUrl}${config.acme.isProduction ? ' (PRODUCTION)' : ''}`);
+    console.log(`[firewallcerts] listening on :${config.port} (${config.env})`);
+    console.log(`[firewallcerts] ACME directory: ${config.acme.directoryUrl}${config.acme.isProduction ? ' (PRODUCTION)' : ''}`);
   });
 
   if (!config.disableScheduler) {
@@ -34,7 +34,7 @@ async function main() {
   }
 
   const shutdown = () => {
-    console.log('[certportal] shutting down');
+    console.log('[firewallcerts] shutting down');
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(1), 8000).unref();
   };
@@ -43,6 +43,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error('[certportal] fatal startup error:', err.message);
+  console.error('[firewallcerts] fatal startup error:', err.message);
   process.exit(1);
 });

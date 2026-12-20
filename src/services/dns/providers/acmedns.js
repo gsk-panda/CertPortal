@@ -58,7 +58,7 @@ class AcmeDnsCnameProvider {
   }
 
   async test() {
-    return `OK — validation zone ${config.acmeDns.zone} (records served by CertPortal's DNS responder)`;
+    return `OK — validation zone ${config.acmeDns.zone} (records served by FirewallCerts's DNS responder)`;
   }
 }
 

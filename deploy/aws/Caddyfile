@@ -1,4 +1,24 @@
-certportal.azotech.net {
+# FirewallCerts hosted portal
+app.firewallcerts.com {
 	encode gzip
 	reverse_proxy app:3000
+}
+
+# Until the product site exists, the bare domain and www go to the portal.
+firewallcerts.com, www.firewallcerts.com {
+	redir https://app.firewallcerts.com{uri} 308
+}
+
+# The portal's address before the rename. Agents installed earlier keep
+# talking to it (as do webhooks registered earlier), so those paths are still
+# served here; people are sent on to the new address.
+certportal.azotech.net {
+	encode gzip
+	@machines path /api/agent/* /webhooks/* /healthz
+	handle @machines {
+		reverse_proxy app:3000
+	}
+	handle {
+		redir https://app.firewallcerts.com{uri} 308
+	}
 }

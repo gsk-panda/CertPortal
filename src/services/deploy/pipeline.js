@@ -10,7 +10,7 @@
  * lives in `services/panos/ops.js` so both paths are identical.
  *
  * Naming/rotation strategy: a fixed logical PAN-OS object name per deployment
- * (certportal-<sanitized-fqdn>); renewals re-import under the same name so
+ * (firewallcerts-<sanitized-fqdn>); renewals re-import under the same name so
  * SSL/TLS Service Profiles never need editing.
  */
 
@@ -23,7 +23,7 @@ const { audit } = require('../audit');
 const { notifyOrg } = require('../notify');
 
 function panosCertName(fqdn) {
-  return ('certportal-' + fqdn.replace(/^\*\./, 'wildcard.').replace(/[^a-zA-Z0-9._-]/g, '-')).slice(0, 63);
+  return ('firewallcerts-' + fqdn.replace(/^\*\./, 'wildcard.').replace(/[^a-zA-Z0-9._-]/g, '-')).slice(0, 63);
 }
 
 /**

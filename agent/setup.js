@@ -5,7 +5,7 @@
  *
  * This is where a customer adds a firewall. They type its address and a
  * PAN-OS admin login; the agent generates the API key on the LAN, checks it,
- * registers the firewall with CertPortal (name, address, serial — never the
+ * registers the firewall with FirewallCerts (name, address, serial — never the
  * key or password) and keeps the key in its local keystore. The password is
  * used for that one request and is not stored anywhere.
  *
@@ -83,7 +83,7 @@ function createSetup({ actions, port, connect }) {
     return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CertPortal Agent — Firewalls</title>
+<title>FirewallCerts Agent — Firewalls</title>
 <style>${STYLES}</style></head>
 <body><main>
   <p><a href="/">← Agent status</a></p>
@@ -97,7 +97,7 @@ function createSetup({ actions, port, connect }) {
     <h1>ADD A FIREWALL</h1>
     <p class="dim">Use a dedicated PAN-OS admin with the <strong>Superuser</strong> role (needed to import certificates with
     their private keys). The agent generates an API key from this login and keeps it on this machine; the password is used
-    once and isn't saved. Neither is sent to CertPortal.</p>
+    once and isn't saved. Neither is sent to FirewallCerts.</p>
     <form method="post" action="/firewalls" class="stack">
       ${tokenField}
       <label>Name <input name="name" required maxlength="80" placeholder="e.g. HQ firewall"></label>
@@ -200,7 +200,7 @@ function createSetup({ actions, port, connect }) {
           name: form.name, mgmtAddress: form.mgmt_address, username: form.username, password: form.password,
           verifyTls: form.verify_tls === 'on',
         });
-        flash = { type: 'ok', message: `${fw.reattached ? 'Reconnected' : 'Added'} ${fw.name}. Connected: ${fw.summary}. It now appears in CertPortal.` };
+        flash = { type: 'ok', message: `${fw.reattached ? 'Reconnected' : 'Added'} ${fw.name}. Connected: ${fw.summary}. It now appears in FirewallCerts.` };
       }
     } catch (err) {
       flash = { type: 'bad', message: err.message };

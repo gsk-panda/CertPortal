@@ -1,5 +1,5 @@
 #!/bin/bash
-# Deploy a git ref of CertPortal on the AWS instance.
+# Deploy a git ref of FirewallCerts on the AWS instance.
 #   sudo /opt/certportal/deploy/aws/deploy.sh [git-ref]     (default: origin/main)
 # Takes a database backup first, rebuilds, and rolls back to the previous
 # commit automatically if the app does not become healthy.

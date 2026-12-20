@@ -4,8 +4,8 @@
   <a class="btn primary" href="/firewalls/new">Add firewall</a>
 </div>
 
-<p class="sub" style="margin-top:-.4rem">CertPortal reaches each firewall through the agent in its network. The agent holds the
-firewall's API key; CertPortal never stores it.</p>
+<p class="sub" style="margin-top:-.4rem">FirewallCerts reaches each firewall through the agent in its network. The agent holds the
+firewall's API key; FirewallCerts never stores it.</p>
 
 <table>
   <thead><tr><th>Name</th><th>Management</th><th>Agent</th><th>PAN-OS</th><th>Serial</th><th>HA</th><th>TLS verify</th><th>Status</th><th>Last seen</th><th></th></tr></thead>
@@ -39,10 +39,10 @@ firewall's API key; CertPortal never stores it.</p>
 </table>
 
 <div class="panel" style="margin-top:1.6rem">
-  <h3 style="margin-top:0">PAN-OS admin account for CertPortal</h3>
+  <h3 style="margin-top:0">PAN-OS admin account for FirewallCerts</h3>
   <p style="font-size:.9rem;color:var(--text-dim)">Importing a certificate <em>with its private key</em> via the XML API
   requires the <strong>Superuser</strong> role — PAN-OS does not offer a narrower privilege for private-key import.
-  Create a <strong>dedicated</strong> Superuser account used only by CertPortal; don't reuse an interactive admin login.
+  Create a <strong>dedicated</strong> Superuser account used only by FirewallCerts; don't reuse an interactive admin login.
   You enter its login on the agent, which creates the API key and keeps it in your network. If a connectivity test fails
   with “not authorized for user role,” the account's role lacks XML API Operational Requests; if a deployment fails with
   “superuser privileges,” the account isn't a Superuser.</p>
