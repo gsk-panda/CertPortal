@@ -23,6 +23,7 @@ router.get('/', async (req, res, next) => {
       title: 'Agents',
       agents: rows,
       controlPlaneUrl: config.baseUrl,
+      agentMsiUrl: config.agentMsiUrl,
       newAgent: req.session.newAgent || null,
     });
     if (req.session.newAgent) delete req.session.newAgent;
@@ -35,7 +36,7 @@ router.post('/', requireOrgWrite,
     try {
       const { agentId, enrollmentToken } = await createAgent(req.orgId, req.body.name);
       await auditReq(req, 'agent.created', 'agent', agentId, { name: req.body.name });
-      // shown once so the operator can start the agent container
+      // shown once so the operator can install the agent
       req.session.newAgent = { name: req.body.name, token: enrollmentToken };
       res.redirect('/agents');
     } catch (err) {
@@ -49,8 +50,10 @@ router.post('/', requireOrgWrite,
 
 router.post('/:id/delete', requireOrgWrite, validateBody(z.object({ _csrf: z.string() })), async (req, res, next) => {
   try {
-    // detach firewalls back to direct mode, then remove the agent
-    await query('UPDATE firewalls SET agent_id = NULL WHERE agent_id = $1 AND org_id = $2', [req.params.id, req.orgId]);
+    // its firewalls stay (with their certificates and history) but can't be
+    // reached until they're re-added from another agent, which reconnects
+    // them by serial number
+    await query(`UPDATE firewalls SET agent_id = NULL, status = 'no_agent' WHERE agent_id = $1 AND org_id = $2`, [req.params.id, req.orgId]);
     const { rowCount } = await query('DELETE FROM agents WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
     if (rowCount) await auditReq(req, 'agent.deleted', 'agent', req.params.id);
     res.redirect('/agents');

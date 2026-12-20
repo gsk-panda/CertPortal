@@ -33,7 +33,7 @@ function panosCertName(fqdn) {
 async function runDeployment(deploymentId) {
   const { rows } = await query(
     `SELECT dep.*, c.cert_pem, c.chain_pem, c.key_pem_encrypted, c.serial AS cert_serial, c.org_id,
-            f.name AS fw_name, f.mgmt_address, f.api_key_encrypted, f.verify_tls, f.partial_commit,
+            f.id AS fw_id, f.name AS fw_name, f.mgmt_address, f.api_key_encrypted, f.verify_tls, f.partial_commit,
             f.api_username, f.ha_peer_address, f.agent_id
      FROM deployments dep
      JOIN certificates c ON c.id = dep.certificate_id
@@ -57,8 +57,8 @@ async function runDeployment(deploymentId) {
     await setStatus('importing', { last_error: null });
 
     const firewall = {
-      agent_id: d.agent_id, org_id: d.org_id, mgmt_address: d.mgmt_address,
-      verify_tls: d.verify_tls, api_key_encrypted: d.api_key_encrypted,
+      id: d.fw_id, name: d.fw_name, agent_id: d.agent_id, org_id: d.org_id, mgmt_address: d.mgmt_address,
+      verify_tls: d.verify_tls, api_username: d.api_username, api_key_encrypted: d.api_key_encrypted,
     };
     const result = await runOp(firewall, 'deploy', {
       panosCertName: d.panos_cert_name,

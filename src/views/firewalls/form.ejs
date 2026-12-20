@@ -1,86 +1,33 @@
 <%- include('../partials/head', { title }) %>
-<h1><%= fw ? 'Edit firewall' : 'Add firewall' %></h1>
+<h1>Edit firewall</h1>
 
-<% if (!fw) { %>
-<div class="panel req-panel">
-  <h3 style="margin-top:0">Before you add this firewall</h3>
-  <p style="font-size:.9rem;color:var(--text-dim)">CertPortal will import certificates, bind them, and commit — fully
-  unattended. Make these changes on the firewall first so onboarding and every future renewal succeed:</p>
-  <ol class="req-list">
-    <li><strong>Create a dedicated Superuser admin.</strong> Device → Administrators → Add. Set
-      <em>Role = Superuser</em> (Dynamic). PAN-OS only allows importing a certificate <em>with its private key</em>
-      under Superuser — a narrower role can connect and commit but the deploy step will fail. Use this account
-      only for CertPortal; you'll enter its username + password once below and CertPortal generates an API key
-      (the password is never stored).</li>
-    <li><strong>Expose the management API over HTTPS to CertPortal.</strong> CertPortal connects to the address
-      below on <strong>TCP&nbsp;443</strong>. Ensure the management interface (or a data-plane interface with an
-      <em>Interface Mgmt Profile</em> that enables HTTPS) answers there.</li>
-    <li><strong>Permit CertPortal's source IP.</strong> Allow
-      <strong class="mono"><%= portalPublicIp || 'your CertPortal server IP' %></strong> in the management
-      access list (and any upstream firewall/NAT).
-      <button type="button" class="btn small" data-modal-open="wl-help">How to allow this IP</button></li>
-    <li><strong>Commit</strong> those changes on the firewall.</li>
-  </ol>
-  <p style="font-size:.85rem;color:var(--text-dim)">After onboarding, click <strong>Test</strong> to confirm access
-  (returns hostname, serial, and PAN-OS version).</p>
+<div class="panel" style="max-width:560px">
+  <dl class="kv">
+    <dt>Management address</dt><dd class="mono"><%= fw.mgmt_address %></dd>
+    <dt>Connected via</dt><dd><%= agentName ? 'agent ' + agentName : 'no agent' %></dd>
+    <dt>Admin account</dt><dd><%= fw.api_username || '—' %></dd>
+    <dt>TLS verification</dt><dd><%= fw.verify_tls ? 'on' : 'off' %></dd>
+  </dl>
+  <p style="font-size:.85rem;color:var(--text-dim);margin-bottom:0">The address, admin login and TLS check are set on the agent, which keeps
+  the firewall's API key. To change them, open the agent's firewall page on the machine running it
+  (<span class="mono">http://127.0.0.1:47801/firewalls</span>) and select <strong>Update login</strong>, or add the firewall again.</p>
 </div>
-<% } %>
-<form method="post" action="<%= fw ? '/firewalls/' + fw.id : '/firewalls' %>" class="stack" style="max-width:560px">
+
+<form method="post" action="/firewalls/<%= fw.id %>" class="stack" style="max-width:560px">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
   <label class="field">Display name
-    <input type="text" name="name" required value="<%= fw ? fw.name : '' %>">
+    <input type="text" name="name" required maxlength="80" value="<%= fw.name %>">
   </label>
-  <label class="field">Management address (host or host:port — always connected over HTTPS)
-    <input type="text" name="mgmt_address" required value="<%= fw ? fw.mgmt_address : '' %>" placeholder="fw01.corp.example.com">
-  </label>
-
-  <div class="ip-callout">
-    <div>
-      CertPortal connects from <strong class="mono"><%= portalPublicIp || 'your CertPortal server IP' %></strong>
-      over HTTPS. If you restrict management access, allow this IP on the firewall.
-    </div>
-    <button type="button" class="btn small" data-modal-open="wl-help">How to allow this IP</button>
-  </div>
-
-  <fieldset style="border:1px solid var(--border);border-radius:8px;padding:.9rem 1rem">
-    <legend style="font-size:.85rem;color:var(--text-dim)">Authentication</legend>
-    <label class="check"><input type="radio" name="auth_mode" value="api_key" checked> I have an API key</label>
-    <label class="field" style="margin:.5rem 0 1rem">API key <%= fw ? '(leave blank to keep current)' : '' %>
-      <input type="password" name="api_key" autocomplete="off">
-    </label>
-    <label class="check"><input type="radio" name="auth_mode" value="credentials"> Generate a key from username + password (keygen — the password is used once and never stored)</label>
-    <div style="display:flex;gap:.75rem;margin-top:.5rem">
-      <label class="field" style="flex:1">Username <input type="text" name="username" value="<%= fw && fw.api_username ? fw.api_username : '' %>" autocomplete="off"></label>
-      <label class="field" style="flex:1">Password <input type="password" name="password" autocomplete="new-password"></label>
-    </div>
-  </fieldset>
-
-  <label class="field">Connection
-    <select name="agent_id">
-      <option value="">Direct (control plane connects to the firewall)</option>
-      <% (agents || []).forEach(a => { %>
-        <option value="<%= a.id %>" <%= fw && fw.agent_id === a.id ? 'selected' : '' %>>Via agent: <%= a.name %></option>
-      <% }) %>
-    </select>
-  </label>
-  <p style="font-size:.83rem;color:var(--text-dim);margin-top:-.4rem">Choose an <a href="/agents">agent</a> when the firewall
-  isn't reachable from the control plane — the agent reaches it over the LAN, outbound only.</p>
-
   <label class="field">HA peer management address (optional — CertPortal deploys to this member; PAN-OS config sync covers the peer)
-    <input type="text" name="ha_peer_address" value="<%= fw && fw.ha_peer_address ? fw.ha_peer_address : '' %>">
+    <input type="text" name="ha_peer_address" value="<%= fw.ha_peer_address || '' %>">
   </label>
   <label class="check">
-    <input type="checkbox" name="verify_tls" <%= !fw || fw.verify_tls ? 'checked' : '' %>>
-    Verify the management interface TLS certificate (disable only for self-signed management certs — weakens security)
-  </label>
-  <label class="check">
-    <input type="checkbox" name="partial_commit" <%= fw && fw.partial_commit ? 'checked' : '' %>>
-    Partial commit scoped to the API user (won't commit other admins' pending changes)
+    <input type="checkbox" name="partial_commit" <%= fw.partial_commit ? 'checked' : '' %>>
+    Partial commit scoped to the CertPortal admin (won't commit other admins' pending changes)
   </label>
   <div class="actions">
-    <button class="btn primary" type="submit"><%= fw ? 'Save changes' : 'Add firewall' %></button>
+    <button class="btn primary" type="submit">Save changes</button>
     <a class="btn" href="/firewalls">Cancel</a>
   </div>
 </form>
-<%- include('../partials/whitelist-modal', { portalPublicIp }) %>
 <%- include('../partials/tail') %>

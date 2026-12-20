@@ -27,20 +27,104 @@ the LAN and posts the result back. Every connection is opened *by the agent*.
 
 ## Run it
 
-Create an agent in the portal (**Agents → Add**), copy the enrollment command:
+Create an agent in the portal (**Agents → Add**) and copy the install command it
+shows. It shows one command for Windows and one for Docker. Then add your
+firewalls on the agent (below).
+
+## Adding firewalls
+
+Firewalls are added **on the agent**, not in the portal. Open the agent's
+page on the machine it runs on — **CertPortal Agent Status** in the Start
+menu, or `http://127.0.0.1:47801/` — and choose **Add or manage firewalls**.
+Enter the firewall's name, management address and the login of a dedicated
+PAN-OS Superuser admin. The agent:
+
+1. signs in to the firewall over the LAN and generates an API key (`keygen`),
+2. checks it (`show system info`),
+3. registers the firewall with CertPortal — name, address, serial, model and
+   version only,
+4. stores the key in `firewalls.json` in its data folder, sealed with
+   AES-256-GCM under a random key in `keystore.key` beside it.
+
+The password is used for that one request and never saved; neither it nor
+the key is sent to CertPortal. Jobs from CertPortal name the firewall and the
+agent looks its key up locally. **Update login** on the same page replaces a
+key after a password change. Deleting the firewall in CertPortal tells the
+agent to delete its key, and the page also drops keys for firewalls that
+CertPortal no longer lists. Firewalls added before keys moved to agents are
+handed over automatically: CertPortal sends the old key once with the next
+job, the agent stores it, and CertPortal deletes its copy.
+
+The page is protected like this: it listens only on loopback, rejects
+requests whose `Host` isn't its own address, and every form submission must
+come from the page's own origin and carry a random token that changes each
+time the agent starts. Anyone who can sign in to the machine and open the
+page can add or update firewalls, so run the agent on a machine only your
+administrators use.
+
+### Windows (MSI)
+
+Download `certportal-agent.msi` (linked from the Agents page; built by the
+`Windows agent MSI` workflow and attached to `agent-v*` releases). Then, in an
+administrator PowerShell:
+
+```powershell
+msiexec /i certportal-agent.msi CONTROL_PLANE_URL=https://certportal.example ENROLL_TOKEN=<one-time-token> AGENT_NAME="datacenter-1" /qb
+```
+
+Use `/qn` instead of `/qb` for a fully silent install (e.g. from Intune or
+SCCM). The MSI:
+
+- installs `certportal-agent.exe` (the agent with its own Node runtime, no
+  prerequisites) and the WinSW service wrapper to `C:\Program Files\CertPortal\Agent`
+- registers and starts the **CertPortal Agent** service (automatic start,
+  `LocalService` account, restarts 10s after any crash)
+- writes `CONTROL_PLANE_URL` / `ENROLL_TOKEN` / `AGENT_NAME` to
+  `C:\ProgramData\CertPortal\Agent\config.json` and restricts that folder to
+  SYSTEM, Administrators and LocalService. The token is removed from the file
+  once the agent enrolls and is kept out of the install log.
+- trusts the Windows certificate store (corporate CAs, TLS-inspecting proxies)
+  and honours a machine-wide `HTTPS_PROXY`
+
+To check on it, open **CertPortal Agent Status** from the Start menu. It
+shows whether the agent is connected to the portal, when it last checked in,
+the jobs it has run and the last error, and refreshes every 5 seconds. The page
+is served by the agent on `http://127.0.0.1:47801/` (this machine only; set
+`AGENT_STATUS_PORT` in `config.json` to change it or `off` to disable), and
+`certportal-agent status` prints the same thing as JSON. Logs are in
+`C:\ProgramData\CertPortal\Agent\logs`. Installing a newer MSI
+upgrades in place and keeps the enrollment; passing a new `ENROLL_TOKEN`
+re-enrolls. Uninstalling (Apps & features, or `msiexec /x`) removes the service
+and the ProgramData folder, credentials included; delete the agent in the
+portal as well.
+
+Build it yourself on Linux or macOS with Node 24 and msitools
+(`apt install wixl msitools`):
+
+```bash
+cd agent && npm install && node windows/build.js --msi   # -> windows/dist/certportal-agent.msi
+```
+
+`agent/windows/test/install-test.ps1` installs the MSI against a mock control
+plane and checks enrollment, permissions, crash restart and uninstall. CI runs
+it on every change.
+
+### Docker
 
 ```bash
 docker run -d --name certportal-agent --restart unless-stopped \
   -e CONTROL_PLANE_URL=https://certportal.example \
   -e ENROLL_TOKEN=<one-time-token> \
   -e AGENT_NAME="datacenter-1" \
+  -p 127.0.0.1:47801:47801 \
   -v certportal-agent:/data \
   certportal/agent:latest
 ```
 
-The `/data` volume persists the agent's credentials so it re-uses them on
-restart (the enrollment token is single-use). Then, on each firewall's edit
-page, set **Connection → Via agent: datacenter-1**.
+The `/data` volume persists the agent's credentials and firewall keys so it
+re-uses them on restart (the enrollment token is single-use). Publish the page
+on the host's **loopback only** as above, then open
+`http://127.0.0.1:47801/firewalls` on the Docker host to add firewalls.
 
 ## Configuration
 
@@ -49,14 +133,23 @@ page, set **Connection → Via agent: datacenter-1**.
 | `CONTROL_PLANE_URL` | Base URL of the control plane (required) |
 | `ENROLL_TOKEN` | One-time enrollment token (first run only) |
 | `AGENT_NAME` | Informational label |
-| `AGENT_STATE_FILE` | Credential store (default `/data/agent.json`) |
+| `AGENT_STATE_FILE` | Credential store (default `/data/agent.json`, Windows `%ProgramData%\CertPortal\Agent\agent.json`) |
+| `AGENT_STATUS_PORT` | Local status + firewall setup page (default `47801`; `off` disables it, and with it adding firewalls) |
+| `AGENT_STATUS_BIND` | Address the page listens on (default `127.0.0.1`; the Docker image sets `0.0.0.0` and you publish it on the host's loopback) |
+| `AGENT_CONFIG_FILE` | Optional JSON file with any of these keys; env wins (default `config.json` next to the state file) |
 | `CONTROL_PLANE_INSECURE` | `true` to accept a self-signed control-plane cert |
 | `FIREWALL_CA_BUNDLE` | PEM to authenticate firewall mgmt certs when verify-TLS is on |
 
 ## Security
 
-- Outbound-only; nothing listens on the agent.
-- Credentials are stored `0600` in the state volume.
-- Firewall API keys and certificate material are sent to the agent per-job over
-  TLS and are dropped from the control plane's job record once the job completes.
+- Outbound-only to CertPortal. The only listener is the local status and
+  firewall setup page on `127.0.0.1`; it shows no secrets, rejects requests for
+  other host names, and accepts form posts only from its own page with a
+  per-start token (see *Adding firewalls*).
+- Agent credentials and firewall API keys are stored `0600` in the state volume
+  (on Windows, in a folder only SYSTEM, Administrators and the service account
+  can read); the keys are additionally sealed with AES-256-GCM.
+- Firewall API keys never leave the agent. Certificate material is sent to the
+  agent per-job over TLS and dropped from the control plane's job record once
+  the job completes.
 - Build the image yourself from this repo to review exactly what runs.
