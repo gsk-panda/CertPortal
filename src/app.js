@@ -100,6 +100,7 @@ function buildApp() {
   const gated = [requireAuth, tenantScope, billingGate];  // feature pages: require good standing
   app.use('/dashboard', gated, require('./routes/dashboard'));
   app.use('/firewalls', gated, require('./routes/firewalls'));
+  app.use('/settings', gated, require('./routes/settings'));
   app.use('/dns-providers', gated, require('./routes/dnsProviders'));
   app.use('/domains', gated, require('./routes/domains'));
   app.use('/certificates', gated, require('./routes/certificates'));

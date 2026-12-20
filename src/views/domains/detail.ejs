@@ -19,12 +19,20 @@
     <p style="font-size:.9rem">Create this TXT record at your DNS host, then click Verify. The check queries your domain's
     <em>authoritative</em> nameservers directly, so it typically works within a minute of saving the record.</p>
   <% } %>
-  <div class="record-box" data-copy>_certportal-verify.<%= domain.fqdn %>.  IN  TXT  "<%= domain.verification_token %>"</div>
-  <form class="inline" method="post" action="/domains/<%= domain.id %>/verify">
+  <div class="record-box" data-copy><%= recordName %>.  IN  TXT  "<%= domain.verification_token %>"</div>
+  <form class="inline" method="post" action="/domains/<%= domain.id %>/verify<%= next ? '?next=cert' : '' %>">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <button class="btn primary" type="submit"><%= domain.ownership_verified ? 'Re-verify now' : 'Verify' %></button>
   </form>
 </div>
+
+<% if (next === 'cert' && domain.ownership_verified) { %>
+<div class="panel req-panel">
+  <h3 style="margin-top:0">Domain verified</h3>
+  <p style="font-size:.9rem">You can now issue certificates for <span class="mono"><%= domain.fqdn %></span> and names under it.<%= cnameTarget ? ' Make sure the CNAME below is in place too, or issuing will fail.' : '' %></p>
+  <a class="btn primary" href="/certificates/new?domain=<%= domain.id %>">Continue to the certificate →</a>
+</div>
+<% } %>
 
 <% if (cnameTarget) { %>
 <div class="panel">
@@ -33,12 +41,12 @@
   ACME validations happen inside <span class="mono"><%= acmeDnsZone %></span> (controlled by FirewallCerts). Your DNS never changes again —
   wildcards and renewals included.</p>
   <div class="record-box" data-copy>_acme-challenge.<%= domain.fqdn %>.  IN  CNAME  <%= cnameTarget %>.</div>
-  <form class="inline" method="post" action="/domains/<%= domain.id %>/check-cname">
+  <form class="inline" method="post" action="/domains/<%= domain.id %>/check-cname<%= next ? '?next=cert' : '' %>">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <button class="btn" type="submit">Check CNAME</button>
   </form>
 </div>
 <% } %>
 
-<p><a href="/domains">← All domains</a></p>
+<p><a href="<%= next === 'cert' ? '/certificates/new' : '/domains' %>">← <%= next === 'cert' ? 'Back to the new certificate' : 'All domains' %></a></p>
 <%- include('../partials/tail') %>

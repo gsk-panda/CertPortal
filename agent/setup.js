@@ -106,8 +106,8 @@ function createSetup({ actions, port, connect }) {
         <label>Admin username <input name="username" required autocomplete="off"></label>
         <label>Password <input name="password" type="password" required autocomplete="new-password"></label>
       </div>
-      <label class="check"><input type="checkbox" name="verify_tls"> Verify the firewall's management certificate
-        <span class="dim">(leave off if it uses the default self-signed certificate)</span></label>
+      <label class="check"><input type="checkbox" name="verify_tls"> <span>Verify the firewall's management certificate
+        <span class="dim">(leave off if it uses the default self-signed certificate)</span></span></label>
       <button type="submit">Add firewall</button>
     </form>
   </div>

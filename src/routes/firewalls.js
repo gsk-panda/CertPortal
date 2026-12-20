@@ -16,32 +16,36 @@ const { panosHint } = require('../services/panos/hints');
 const { auditReq } = require('../services/audit');
 const { validateBody } = require('../middleware/validate');
 const { runOp, forgetOnAgent, NoAgentError } = require('../services/agent/dispatch');
+const { config } = require('../config');
 
 const router = express.Router();
 
-async function orgAgents(orgId) {
-  return (await query(
-    `SELECT id, name, status, last_seen, (enrollment_token_hash IS NOT NULL AND agent_secret_hash IS NULL) AS awaiting_enrollment
-     FROM agents WHERE org_id = $1 ORDER BY name`, [orgId])).rows;
-}
-
+// Agents and the firewalls each one reaches, on one page.
 router.get('/', async (req, res, next) => {
   try {
-    const { rows } = await query(
+    const { rows: firewalls } = await query(
       `SELECT f.id, f.name, f.mgmt_address, f.panos_version, f.serial, f.hostname, f.ha_peer_address,
-              f.verify_tls, f.partial_commit, f.last_seen, f.status, f.created_at, a.name AS agent_name
-       FROM firewalls f LEFT JOIN agents a ON a.id = f.agent_id
-       WHERE f.org_id = $1 ORDER BY f.name`, [req.orgId]);
-    res.render('firewalls/list', { title: 'Firewalls', firewalls: rows });
+              f.verify_tls, f.partial_commit, f.last_seen, f.status, f.created_at, f.agent_id
+       FROM firewalls f WHERE f.org_id = $1 ORDER BY f.name`, [req.orgId]);
+    const { rows: agents } = await query(
+      `SELECT a.id, a.name, a.status, a.version, a.last_seen,
+              (a.enrollment_token_hash IS NOT NULL AND a.agent_secret_hash IS NULL) AS awaiting_enrollment,
+              (a.enrollment_token_hash IS NOT NULL AND a.agent_secret_hash IS NOT NULL) AS reinstall_pending
+       FROM agents a WHERE a.org_id = $1 ORDER BY a.name`, [req.orgId]);
+    res.render('firewalls/list', {
+      title: 'Firewalls',
+      agents: agents.map((a) => ({ ...a, firewalls: firewalls.filter((f) => f.agent_id === a.id) })),
+      orphans: firewalls.filter((f) => !f.agent_id),
+      controlPlaneUrl: config.baseUrl,
+      agentMsiUrl: config.agentMsiUrl,
+      newAgent: req.session.newAgent || null,
+    });
+    if (req.session.newAgent) delete req.session.newAgent;
   } catch (err) { next(err); }
 });
 
-// How to add a firewall: from the agent, not here.
-router.get('/new', requireOrgWrite, async (req, res, next) => {
-  try {
-    res.render('firewalls/new', { title: 'Add firewall', agents: await orgAgents(req.orgId) });
-  } catch (err) { next(err); }
-});
+// Firewalls are added on the agent; the steps are on the Firewalls page.
+router.get('/new', (req, res) => res.redirect('/firewalls#add-agent'));
 
 router.post('/:id/test', validateBody(z.object({ _csrf: z.string() })), async (req, res, next) => {
   try {
