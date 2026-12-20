@@ -9,7 +9,8 @@ const { config } = require('../../config');
 const { publicKeyFromPrivate } = require('./format');
 
 const TRUSTED = [
-  // FirewallCerts license key 1 (added when the signing key is generated)
+  // FirewallCerts license key 1 (2026-12-20); private key: SSM /certportal/license_signing_key
+  '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAas97OnWSr6RiHQFG6HDe88MNAYq09T2rSPniFtQzsww=\n-----END PUBLIC KEY-----\n',
 ];
 
 function trustedKeys() {
