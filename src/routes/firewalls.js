@@ -21,7 +21,7 @@ const router = express.Router();
 
 async function orgAgents(orgId) {
   return (await query(
-    `SELECT id, name, status, last_seen, (enrollment_token_hash IS NOT NULL) AS awaiting_enrollment
+    `SELECT id, name, status, last_seen, (enrollment_token_hash IS NOT NULL AND agent_secret_hash IS NULL) AS awaiting_enrollment
      FROM agents WHERE org_id = $1 ORDER BY name`, [orgId])).rows;
 }
 

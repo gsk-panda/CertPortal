@@ -19,7 +19,7 @@ const { STYLES, esc } = require('./ui');
 
 const MAX_BODY = 16 * 1024;
 
-function createSetup({ actions, port }) {
+function createSetup({ actions, port, connect }) {
   const formToken = crypto.randomBytes(24).toString('base64url');
   const allowedOrigins = new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`, `http://[::1]:${port}`]);
   let flash = null; // one local user; a single pending message is enough
@@ -115,9 +115,64 @@ function createSetup({ actions, port }) {
 </main></body></html>`;
   }
 
-  /** Handle /firewalls routes. Returns false when the URL isn't ours. */
+  function connectPage() {
+    const msg = flash ? `<div class="flash ${flash.type}">${esc(flash.message)}</div>` : '';
+    flash = null;
+    const st = connect.state();
+    const head = st.connected
+      ? `<p>This agent is connected to <span class="mono">${esc(st.controlPlane)}</span>. Use this form only if you were given a
+         <strong>new</strong> enrollment token, for example after reinstalling.</p>`
+      : `<p>${st.reason ? esc(st.reason) + ' ' : ''}In the portal, go to <strong>Agents</strong>, add an agent (or choose
+         <strong>Reinstall</strong> on an existing one), and copy the enrollment token it shows.</p>`;
+    return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent — Connect</title>
+<style>${STYLES}</style></head>
+<body><main>
+  <p><a href="/">← Agent status</a></p>
+  ${msg}
+  <div class="card">
+    <h1>CONNECT THIS AGENT</h1>
+    ${head}
+    <form method="post" action="/connect" class="stack">
+      <input type="hidden" name="token" value="${formToken}">
+      <label>Portal address <input name="url" required maxlength="255" value="${esc(st.controlPlane)}"></label>
+      <label>Enrollment token <input name="enroll_token" required maxlength="200" autocomplete="off" spellcheck="false" class="mono"></label>
+      <button type="submit">${st.connected ? 'Reconnect' : 'Connect'}</button>
+    </form>
+  </div>
+  <footer>Shown only on this machine. The token works once.</footer>
+</main></body></html>`;
+  }
+
+  async function handleConnect(req, res, headers) {
+    if (req.method === 'GET') {
+      res.writeHead(200, { ...headers, 'content-type': 'text/html; charset=utf-8' });
+      res.end(connectPage());
+      return true;
+    }
+    if (req.method !== 'POST') { res.writeHead(405, headers); res.end(); return true; }
+    if (!allowedOrigins.has(String(req.headers.origin || '').toLowerCase())) { res.writeHead(403, headers); res.end('cross-origin request refused'); return true; }
+    let form;
+    try { form = await readForm(req); } catch { res.writeHead(413, headers); res.end(); return true; }
+    if (!tokenOk(form.token)) { res.writeHead(403, headers); res.end('form expired; reload the page'); return true; }
+    try {
+      await connect.enroll({ url: form.url, token: form.enroll_token });
+      flash = { type: 'ok', message: 'Connected. You can now add firewalls.' };
+      redirect(res, headers, '/firewalls');
+    } catch (err) {
+      flash = { type: 'bad', message: err.message };
+      redirect(res, headers, '/connect');
+    }
+    return true;
+  }
+
+  /** Handle /firewalls and /connect routes. Returns false when the URL isn't ours. */
   async function handle(req, res, headers) {
     const url = new URL(req.url, 'http://local');
+    if (/^\/connect\/?$/.test(url.pathname)) return handleConnect(req, res, headers);
+    if (!connect.state().connected && req.method === 'GET') { redirect(res, headers, '/connect'); return true; }
     const m = url.pathname.match(/^\/firewalls(?:\/([0-9a-f-]{36})\/login)?\/?$/i);
     if (!m) return false;
 

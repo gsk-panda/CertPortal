@@ -6,7 +6,7 @@ const { z } = require('zod');
 const { query } = require('../db/pool');
 const { requireOrgWrite } = require('../middleware/auth');
 const { validateBody } = require('../middleware/validate');
-const { createAgent } = require('../services/agent/service');
+const { createAgent, reissueToken } = require('../services/agent/service');
 const { auditReq } = require('../services/audit');
 const { config } = require('../config');
 
@@ -16,7 +16,8 @@ router.get('/', async (req, res, next) => {
   try {
     const { rows } = await query(
       `SELECT a.id, a.name, a.status, a.version, a.last_seen, a.created_at,
-              (a.enrollment_token_hash IS NOT NULL) AS awaiting_enrollment,
+              (a.enrollment_token_hash IS NOT NULL AND a.agent_secret_hash IS NULL) AS awaiting_enrollment,
+              (a.enrollment_token_hash IS NOT NULL AND a.agent_secret_hash IS NOT NULL) AS reinstall_pending,
               (SELECT count(*) FROM firewalls f WHERE f.agent_id = a.id)::int AS firewall_count
        FROM agents a WHERE a.org_id = $1 ORDER BY a.name`, [req.orgId]);
     res.render('agents/list', {
@@ -37,7 +38,7 @@ router.post('/', requireOrgWrite,
       const { agentId, enrollmentToken } = await createAgent(req.orgId, req.body.name);
       await auditReq(req, 'agent.created', 'agent', agentId, { name: req.body.name });
       // shown once so the operator can install the agent
-      req.session.newAgent = { name: req.body.name, token: enrollmentToken };
+      req.session.newAgent = { name: req.body.name, token: enrollmentToken, reinstall: false };
       res.redirect('/agents');
     } catch (err) {
       if (err.code === '23505') {
@@ -47,6 +48,18 @@ router.post('/', requireOrgWrite,
       next(err);
     }
   });
+
+// New one-time token for reinstalling an agent (or one never installed).
+router.post('/:id/reinstall', requireOrgWrite, validateBody(z.object({ _csrf: z.string() })), async (req, res, next) => {
+  try {
+    if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return res.redirect('/agents');
+    const r = await reissueToken(req.orgId, req.params.id);
+    if (!r) return res.redirect('/agents');
+    await auditReq(req, 'agent.token_reissued', 'agent', req.params.id, { name: r.name });
+    req.session.newAgent = { name: r.name, token: r.enrollmentToken, reinstall: true };
+    res.redirect('/agents');
+  } catch (err) { next(err); }
+});
 
 router.post('/:id/delete', requireOrgWrite, validateBody(z.object({ _csrf: z.string() })), async (req, res, next) => {
   try {

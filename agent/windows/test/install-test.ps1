@@ -38,20 +38,30 @@ $mock = Start-Process node -ArgumentList (Join-Path $PSScriptRoot 'mock-control-
 try {
   WaitFor { try { Stats; $true } catch { $false } } 'mock control plane' 15
 
-  # 1. without a token the install is refused (launch condition -> 1603)
-  $code = Msiexec @('/i', "`"$Msi`"", '/qn', '/l*v', "`"$Logs\no-token.log`"")
-  if ($code -ne 1603) { Fail "install without token exited $code, expected 1603" }
-  if (Get-Service CertPortalAgent -ErrorAction SilentlyContinue) { Fail 'service exists after refused install' }
-  Pass 'install without a token is refused'
-
-  # 2. install over a data folder left behind by an earlier failed install
-  #    (a rollback doesn't remove it, since the MSI doesn't own it)
+  # 1. normal install: no token on the command line, over a data folder left
+  #    behind by an earlier failed install (a rollback doesn't remove it)
   New-Item -ItemType Directory -Force "$DataDir\logs" | Out-Null
   Set-Content "$DataDir\logs\installer.log" 'left over from an earlier install'
-  $code = Msiexec @('/i', "`"$Msi`"", "CONTROL_PLANE_URL=$Url", 'ENROLL_TOKEN=test-token', 'AGENT_NAME="ci agent"', '/qn', '/l*v', "`"$Logs\install.log`"")
+  $code = Msiexec @('/i', "`"$Msi`"", "CONTROL_PLANE_URL=$Url", 'AGENT_NAME="ci agent"', '/qn', '/l*v', "`"$Logs\install.log`"")
   if ($code -ne 0) { Fail "install exited $code" }
-  if (Select-String -Path "$Logs\install.log" -Pattern 'test-token' -Quiet) { Fail 'enrollment token appears in the install log' }
-  Pass 'installed; token kept out of the install log'
+  Pass 'installed without an enrollment token'
+
+  WaitFor { try { (Invoke-RestMethod 'http://127.0.0.1:47801/status.json').phase -eq 'needs_enrollment' } catch { $false } } 'the agent to ask for a token' 60
+  if ((Stats).enrolls -ne 0) { Fail 'agent enrolled without a token' }
+  Pass 'agent is waiting for a token'
+
+  # 2. enter the token on the agent's Connect page, as a user would
+  $s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+  $form = (Invoke-WebRequest 'http://127.0.0.1:47801/connect' -WebSession $s -UseBasicParsing).Content
+  if ($form -notmatch 'name="token" value="([^"]+)"') { Fail 'no form token on the Connect page' }
+  $ftok = $Matches[1]
+  $bad = Invoke-WebRequest 'http://127.0.0.1:47801/connect' -Method Post -WebSession $s -UseBasicParsing -MaximumRedirection 0 -SkipHttpErrorCheck `
+    -Body @{ token = $ftok; url = $Url; enroll_token = 'test-token' }
+  if ($bad.StatusCode -ne 403) { Fail "POST without Origin returned $($bad.StatusCode), expected 403" }
+  $ok = Invoke-WebRequest 'http://127.0.0.1:47801/connect' -Method Post -WebSession $s -UseBasicParsing -MaximumRedirection 0 -SkipHttpErrorCheck `
+    -Headers @{ Origin = 'http://127.0.0.1:47801' } -Body @{ token = $ftok; url = $Url; enroll_token = 'test-token' }
+  if ($ok.StatusCode -ne 303 -or $ok.Headers.Location -notmatch '/firewalls') { Fail "connect returned $($ok.StatusCode) -> $($ok.Headers.Location)" }
+  Pass 'token entered on the Connect page (cross-origin post refused)'
 
   $svc = Get-CimInstance Win32_Service -Filter "Name='CertPortalAgent'"
   if (-not $svc) { Fail 'service not registered' }
@@ -66,11 +76,11 @@ try {
   Pass "enrolled and polling (agent version $($s.lastVersion))"
 
   $cfg = Get-Content "$DataDir\config.json" -Raw | ConvertFrom-Json
-  if ($cfg.PSObject.Properties.Name -contains 'ENROLL_TOKEN') { Fail 'config.json still holds the enrollment token' }
+  if ($cfg.PSObject.Properties.Name -contains 'ENROLL_TOKEN') { Fail 'config.json holds an enrollment token' }
   if ($cfg.CONTROL_PLANE_URL -ne $Url -or $cfg.AGENT_NAME -ne 'ci agent') { Fail "config.json: $($cfg | ConvertTo-Json -Compress)" }
   if (-not (Test-Path "$DataDir\agent.json")) { Fail 'agent.json missing' }
   if (-not (Select-String -Path "$DataDir\logs\installer.log" -Pattern 'configure: ok' -Quiet)) { Fail 'installer.log has no configure: ok' }
-  Pass 'config written, token removed after enrollment'
+  Pass 'config written, no token stored'
 
   $st = Invoke-RestMethod 'http://127.0.0.1:47801/status.json'
   if (-not $st.connected -or $st.agentId -ne 'agent-1' -or $st.agentName -ne 'ci agent') { Fail "status page: $($st | ConvertTo-Json -Compress)" }
@@ -101,6 +111,18 @@ try {
   if (Test-Path $DataDir) { Fail "$DataDir still exists" }
   if (Test-Path $Shortcut) { Fail 'Start menu shortcut still exists' }
   Pass 'uninstalled cleanly'
+
+  # 5. unattended install (Intune/SCCM): token passed to msiexec, kept out of the log
+  $code = Msiexec @('/i', "`"$Msi`"", "CONTROL_PLANE_URL=$Url", 'ENROLL_TOKEN=test-token', 'AGENT_NAME="ci agent"', '/qn', '/l*v', "`"$Logs\install-unattended.log`"")
+  if ($code -ne 0) { Fail "unattended install exited $code" }
+  if (Select-String -Path "$Logs\install-unattended.log" -Pattern 'test-token' -Quiet) { Fail 'enrollment token appears in the install log' }
+  $before = (Stats).enrolls
+  WaitFor { (Stats).enrolls -gt $before } 'the unattended agent to enroll' 90
+  $cfg = Get-Content "$DataDir\config.json" -Raw | ConvertFrom-Json
+  if ($cfg.PSObject.Properties.Name -contains 'ENROLL_TOKEN') { Fail 'config.json still holds the enrollment token after enrolling' }
+  Pass 'unattended install enrolled; token kept out of the log and removed after use'
+  $code = Msiexec @('/x', "`"$Msi`"", '/qn')
+  if ($code -ne 0) { Fail "second uninstall exited $code" }
 }
 catch { Write-Host "FAIL: $_" -ForegroundColor Red; DumpLogs; throw }
 finally {

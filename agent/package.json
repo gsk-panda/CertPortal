@@ -1,6 +1,6 @@
 {
   "name": "certportal-agent",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "CertPortal on-prem agent \u2014 outbound-only connector to firewalls/Panorama",
   "main": "index.js",
@@ -18,5 +18,6 @@
   "devDependencies": {
     "esbuild": "^0.28.2",
     "postject": "1.0.0-alpha.6"
-  }
+  },
+  "defaultControlPlane": "https://certportal.azotech.net"
 }

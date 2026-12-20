@@ -5,9 +5,11 @@
   build.js then sets two things wixl can't express (see fixMsi there): the
   secure public properties and HideTarget on ConfigureAgent.
 
-  Install (elevated):
-    msiexec /i certportal-agent.msi ENROLL_TOKEN=<token> AGENT_NAME="datacenter-1" /qb
-  Optional: CONTROL_PLANE_URL=<url> (defaults to the ControlPlaneUrl build variable).
+  Install: double-click the MSI (or msiexec /i certportal-agent.msi), then open
+  the agent's page from the Start menu and enter the enrollment token there.
+  Unattended (Intune/SCCM), optional:
+    msiexec /i certportal-agent.msi ENROLL_TOKEN=<token> AGENT_NAME="datacenter-1" /qn
+  CONTROL_PLANE_URL=<url> defaults to the ControlPlaneUrl build variable.
 
   Installs certportal-agent.exe + the WinSW wrapper to Program Files, registers
   the CertPortalAgent service (LocalService, auto start, restart on failure),
@@ -28,8 +30,6 @@
     <Property Id="MsiHiddenProperties" Value="ENROLL_TOKEN" />
     <Property Id="AGENT_NAME" Secure="yes" />
     <Property Id="ARPNOMODIFY" Value="1" />
-
-    <Condition Message="An enrollment token is required. In CertPortal, go to Agents, add an agent and run the install command shown there (it includes ENROLL_TOKEN=...).">Installed OR ENROLL_TOKEN OR WIX_UPGRADE_DETECTED</Condition>
 
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramFiles64Folder">
@@ -79,7 +79,9 @@
                   Execute="deferred" Impersonate="no" Return="ignore" />
     <InstallExecuteSequence>
       <Custom Action="SetFailureActions" After="InstallServices">NOT (REMOVE~="ALL")</Custom>
-      <Custom Action="ConfigureAgent" Before="StartServices">ENROLL_TOKEN AND NOT (REMOVE~="ALL")</Custom>
+      <!-- fresh install: write the default portal address and lock the folder down;
+           upgrades keep the existing config unless a new token is passed -->
+      <Custom Action="ConfigureAgent" Before="StartServices">((NOT Installed AND NOT WIX_UPGRADE_DETECTED) OR ENROLL_TOKEN) AND NOT (REMOVE~="ALL")</Custom>
       <Custom Action="PurgeAgentData" After="StopServices">REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
     </InstallExecuteSequence>
   </Product>

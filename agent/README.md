@@ -56,9 +56,22 @@ sequenceDiagram
 
 ## Run it
 
-Create an agent in the portal (**Agents → Add**) and copy the install command it
-shows. It shows one command for Windows and one for Docker. Then add your
-firewalls on the agent (below).
+1. Create an agent in the portal (**Agents → Add agent**). It shows the portal
+   address and a one-time **enrollment token**.
+2. Install the agent (Windows MSI or Docker, below). No options are needed.
+3. Open the agent's page on that machine (**CertPortal Agent Status** in the
+   Start menu, or `http://127.0.0.1:47801/`), choose **Connect this agent**,
+   paste the portal address and token, and select **Connect**.
+4. Add your firewalls on the same page (below).
+
+**Reinstalling** (broken install, new machine, lost token): choose
+**Reinstall** on the agent in the portal to get a new token, install the agent
+again and connect it with that token. It keeps the same identity and firewall
+assignments. The old installation keeps working until the new token is used,
+then the portal stops accepting it and its page asks for a new token. If the
+new installation is on another machine, re-enter each firewall's login on its
+firewall page (the keys stayed on the old machine). Firewalls show
+**login needed** until then.
 
 ## Adding firewalls
 
@@ -94,24 +107,26 @@ administrators use.
 ### Windows (MSI)
 
 Download `certportal-agent.msi` (linked from the Agents page; built by the
-`Windows agent MSI` workflow and attached to `agent-v*` releases). Then, in an
-administrator PowerShell:
+`Windows agent MSI` workflow and attached to `agent-v*` releases) and open it.
+Then connect it on its page as described above.
+
+For unattended installs (Intune, SCCM) you can pass the values instead, so the
+agent connects by itself:
 
 ```powershell
-msiexec /i certportal-agent.msi CONTROL_PLANE_URL=https://certportal.example ENROLL_TOKEN=<one-time-token> AGENT_NAME="datacenter-1" /qb
+msiexec /i certportal-agent.msi ENROLL_TOKEN=<one-time-token> AGENT_NAME="datacenter-1" /qn
 ```
 
-Use `/qn` instead of `/qb` for a fully silent install (e.g. from Intune or
-SCCM). The MSI:
+(`CONTROL_PLANE_URL=<url>` too, if it isn't the build's default portal.) The MSI:
 
 - installs `certportal-agent.exe` (the agent with its own Node runtime, no
   prerequisites) and the WinSW service wrapper to `C:\Program Files\CertPortal\Agent`
 - registers and starts the **CertPortal Agent** service (automatic start,
   `LocalService` account, restarts 10s after any crash)
-- writes `CONTROL_PLANE_URL` / `ENROLL_TOKEN` / `AGENT_NAME` to
+- writes the portal address (and `ENROLL_TOKEN` / `AGENT_NAME` if given) to
   `C:\ProgramData\CertPortal\Agent\config.json` and restricts that folder to
-  SYSTEM, Administrators and LocalService. The token is removed from the file
-  once the agent enrolls and is kept out of the install log.
+  SYSTEM, Administrators and LocalService. A token passed this way is removed
+  from the file once the agent enrolls and is kept out of the install log.
 - trusts the Windows certificate store (corporate CAs, TLS-inspecting proxies)
   and honours a machine-wide `HTTPS_PROXY`
 
@@ -144,24 +159,22 @@ it on every change.
 
 ```bash
 docker run -d --name certportal-agent --restart unless-stopped \
-  -e CONTROL_PLANE_URL=https://certportal.example \
-  -e ENROLL_TOKEN=<one-time-token> \
-  -e AGENT_NAME="datacenter-1" \
   -p 127.0.0.1:47801:47801 \
   -v certportal-agent:/data \
   certportal/agent:latest
 ```
 
-The `/data` volume persists the agent's credentials and firewall keys so it
-re-uses them on restart (the enrollment token is single-use). Publish the page
-on the host's **loopback only** as above, then open
-`http://127.0.0.1:47801/firewalls` on the Docker host to add firewalls.
+Then open `http://127.0.0.1:47801/` on the Docker host, connect it with the
+token, and add firewalls. (Unattended: add `-e ENROLL_TOKEN=<token>` and
+`-e CONTROL_PLANE_URL=<url>`.) The `/data` volume persists the agent's
+credentials and firewall keys across restarts. Publish the page on the host's
+**loopback only** as above.
 
 ## Configuration
 
 | Env | Purpose |
 |---|---|
-| `CONTROL_PLANE_URL` | Base URL of the control plane (required) |
+| `CONTROL_PLANE_URL` | Portal address. Default: `defaultControlPlane` in `agent/package.json`; saved to `config.json` when you connect on the page |
 | `ENROLL_TOKEN` | One-time enrollment token (first run only) |
 | `AGENT_NAME` | Informational label |
 | `AGENT_STATE_FILE` | Credential store (default `/data/agent.json`, Windows `%ProgramData%\CertPortal\Agent\agent.json`) |

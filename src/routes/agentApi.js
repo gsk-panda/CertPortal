@@ -44,7 +44,8 @@ router.get('/jobs', requireAgent, async (req, res, next) => {
     await agent.touch(req.agent.id, req.get('x-agent-version'));
     const deadline = Date.now() + 25000;
     for (;;) {
-      const job = await agent.leaseNext(req.agent.id);
+      const job = await agent.leaseNext(req.agent.id, req.agent.agent_secret_hash);
+      if (job === 'revoked') return res.status(401).json({ error: 'credentials replaced' });
       if (job) return res.json({ job });
       if (Date.now() > deadline) return res.status(204).end();
       await new Promise((r) => setTimeout(r, 1000));
