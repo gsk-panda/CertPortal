@@ -1,0 +1,54 @@
+<%- include('../partials/head', { title }) %>
+<% const d = (v) => v ? new Date(v).toISOString().slice(0, 10) : '—'; %>
+<% const p = lic.payload; const l = (p && p.limits) || {}; %>
+<% const cap = (n, max) => `${n}${max === null || max === undefined ? '' : ' of ' + max}`; %>
+<% const badge = { active: ['green', 'active'], expiring: ['blue', 'expiring soon'], expired: ['red', 'expired'], invalid: ['red', 'not valid'], unlicensed: ['red', 'no license'] }[lic.state]; %>
+<div class="page-head">
+  <div>
+    <h1>License</h1>
+    <p class="sub">This FirewallCerts install runs at your site. The license decides how much you can add; certificates you already have keep renewing either way.</p>
+  </div>
+</div>
+
+<div class="panel">
+  <dl class="kv">
+    <dt>Status</dt><dd><span class="badge <%= badge[0] %>"><%= badge[1] %></span><% if (lic.error) { %> <span class="dim"><%= lic.error %></span><% } %></dd>
+    <% if (p) { %>
+      <dt>Licensed to</dt><dd><%= p.customer %></dd>
+      <dt>Plan</dt><dd><%= p.plan %></dd>
+      <dt>In use</dt><dd><%= cap(usage.firewalls, l.firewalls) %> firewalls · <%= cap(usage.domains, l.domains) %> domains · <%= cap(usage.certificates, l.certificates) %> certificates</dd>
+      <dt>Good until</dt><dd><%= d(p.expires) %><% if (p.checkin) { %> <span class="dim">(renewed automatically at each check-in)</span><% } %></dd>
+      <dt>Check-in</dt><dd>
+        <% if (!p.checkin) { %>Offline license: this install never contacts FirewallCerts.
+        <% } else if (!lic.row.last_checkin_at) { %>Not yet.
+        <% } else { %><%= new Date(lic.row.last_checkin_at).toISOString().slice(0, 16).replace('T', ' ') %> UTC —
+          <%= lic.row.last_checkin_ok ? 'ok' : 'failed: ' + lic.row.last_error %><% } %>
+      </dd>
+      <% if (lic.row.server_message) { %><dt>From FirewallCerts</dt><dd><%= lic.row.server_message %></dd><% } %>
+    <% } %>
+    <dt>Install id</dt><dd class="mono"><%= lic.row ? lic.row.instance_id : '' %></dd>
+  </dl>
+  <% if (p && p.checkin) { %>
+  <form method="post" action="/license/check" class="inline">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <button class="btn small" type="submit">Check in now</button>
+  </form>
+  <% } %>
+</div>
+
+<% if (p && p.checkin) { %>
+<p class="dim">Check-ins go to <span class="mono"><%= serverUrl %></span> over HTTPS every 6 hours. They send the license, this install's id,
+the FirewallCerts version and the counts above — never certificates, keys, firewall addresses or logins.
+If FirewallCerts can't be reached, the license keeps working until the date above.</p>
+<% } %>
+
+<h2><%= p ? 'Replace the license' : 'Add your license' %></h2>
+<form method="post" action="/license" class="stack">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <label class="field">License (starts with FWC1.)
+    <textarea name="license" rows="5" required spellcheck="false" class="mono" data-license-text></textarea>
+  </label>
+  <label class="field">…or choose the .lic file <input type="file" accept=".lic,.txt,text/plain" data-license-file></label>
+  <button class="btn primary" type="submit">Save license</button>
+</form>
+<%- include('../partials/tail') %>

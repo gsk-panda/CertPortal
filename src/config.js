@@ -58,9 +58,18 @@ const config = {
     pass: process.env.SMTP_PASS || '',
     from: process.env.SMTP_FROM || 'firewallcerts@localhost',
   },
+  // Self-hosted: the whole app runs at the customer's site under a license
+  // from firewallcerts.com instead of a Stripe subscription.
+  selfHosted: bool(process.env.SELF_HOSTED, false),
+  license: {
+    // where a self-hosted install checks its license in
+    serverUrl: (process.env.LICENSE_SERVER_URL || 'https://app.firewallcerts.com').replace(/\/+$/, ''),
+    // hosted only: the Ed25519 private key (PEM, or PEM in base64) that signs licenses
+    signingKey: process.env.LICENSE_SIGNING_KEY || '',
+  },
   billing: {
-    enabled: bool(process.env.BILLING_ENABLED, false),
-    signupEnabled: bool(process.env.SIGNUP_ENABLED, false),
+    enabled: !bool(process.env.SELF_HOSTED, false) && bool(process.env.BILLING_ENABLED, false),
+    signupEnabled: !bool(process.env.SELF_HOSTED, false) && bool(process.env.SIGNUP_ENABLED, false),
     stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',
     stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET || '',
     priceStarter: process.env.STRIPE_PRICE_STARTER || '',

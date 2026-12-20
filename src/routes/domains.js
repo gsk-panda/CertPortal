@@ -11,7 +11,7 @@ const { AcmeDnsCnameProvider } = require('../services/dns/providers/acmedns');
 const { auditReq } = require('../services/audit');
 const { validateBody } = require('../middleware/validate');
 const { config } = require('../config');
-const { checkLimit } = require('../services/billing/entitlements');
+const { checkLimit, limitResponse } = require('../services/billing/entitlements');
 
 const router = express.Router();
 
@@ -49,8 +49,9 @@ router.post('/', requireOrgWrite,
     try {
       const lim = await checkLimit(req, 'domains');
       if (!lim.ok) {
-        req.session.flash = { type: 'error', message: `Your ${lim.plan.label} plan includes ${lim.limit} domain(s). Upgrade on the Billing page to add more.` };
-        return res.redirect('/billing');
+        const r = limitResponse('domains', lim);
+        req.session.flash = { type: 'error', message: r.message };
+        return res.redirect(r.redirect || '/domains');
       }
       const provider = await scopedRow(req, 'dns_providers', req.body.dns_provider_id);
       if (!provider) {

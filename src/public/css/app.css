@@ -127,7 +127,7 @@ td .dim { color: var(--text-dim); font-size: .85rem; }
 /* ---- forms ---- */
 form.stack { display: flex; flex-direction: column; gap: .9rem; max-width: 480px; }
 label.field { display: flex; flex-direction: column; gap: .3rem; font-size: .88rem; color: var(--text-dim); font-weight: 600; }
-input[type=text], input[type=email], input[type=password], input[type=number], select, textarea {
+input[type=text], input[type=email], input[type=password], input[type=number], input[type=date], select, textarea {
   background: var(--bg-inset); color: var(--text);
   border: 1px solid var(--border-strong); border-radius: 7px;
   padding: .5rem .65rem; font: inherit; font-size: .93rem;
@@ -225,3 +225,9 @@ dialog.modal .modal-foot { margin-top: 1.3rem; text-align: right; }
 @media (prefers-reduced-motion: no-preference) {
   .btn, .sidebar a.nav, input, select { transition: border-color .12s ease-out, background .12s ease-out; }
 }
+
+/* license pages */
+.record-box.license { white-space: normal; word-break: break-all; max-height: 8rem; overflow-y: auto; font-size: .78rem; }
+.limits { display: flex; gap: .75rem; }
+.limits label.field { flex: 1; }
+label.check { display: flex; align-items: center; gap: .5rem; font-size: .9rem; }

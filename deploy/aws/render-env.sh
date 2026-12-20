@@ -30,6 +30,8 @@ SMTP_PORT=587
 SMTP_USER=$(po /certportal/smtp_user)
 SMTP_PASS=$(po /certportal/smtp_pass)
 SMTP_FROM=noreply@firewallcerts.com
+# signs self-hosted licenses (Ed25519 private key, PEM in base64)
+LICENSE_SIGNING_KEY=$(po /certportal/license_signing_key)
 EOF
 # ADMIN_PASSWORD is deliberately omitted: it is only used to seed the first
 # platform admin, which already exists.

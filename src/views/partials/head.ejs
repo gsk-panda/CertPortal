@@ -12,7 +12,9 @@
     <div class="brand">FirewallCerts<span class="dot">●</span></div>
     <% if (user) { %>
       <% if (user.role === 'platform_admin') { %>
-        <a class="nav <%= path.startsWith('/admin') ? 'active' : '' %>" href="/admin">Platform admin</a>
+        <a class="nav <%= path === '/admin' || path.startsWith('/admin/orgs') || path.startsWith('/admin/audit') ? 'active' : '' %>" href="/admin">Platform admin</a>
+        <% if (selfHosted) { %><a class="nav <%= path.startsWith('/license') ? 'active' : '' %>" href="/license">License</a>
+        <% } else { %><a class="nav <%= path.startsWith('/admin/licenses') ? 'active' : '' %>" href="/admin/licenses">Licenses</a><% } %>
       <% } %>
       <% if (user.role !== 'platform_admin' || actingOrgId) { %>
         <a class="nav <%= path.startsWith('/dashboard') ? 'active' : '' %>" href="/dashboard">Dashboard</a>
@@ -45,5 +47,6 @@
     <% } %>
   </nav>
   <main>
+  <% if (licenseBanner) { %><div class="banner-warn"><%= licenseBanner %><% if (user.role === 'platform_admin') { %> <a href="/license">License page →</a><% } else { %> Ask your FirewallCerts administrator.<% } %></div><% } %>
   <% if (flash) { %><div class="flash <%= flash.type %>"><%= flash.message %></div><% } %>
   <% if (acmeProduction) { %><div class="banner-warn">Let's Encrypt <strong>production</strong> directory is active — issuance counts against real rate limits.</div><% } %>

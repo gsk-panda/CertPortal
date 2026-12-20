@@ -48,6 +48,9 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-ChangeMe123!}
       ACME_DIRECTORY: ${ACME_DIRECTORY:-staging}
       COOKIE_SECURE: "true"
+      # Runs under a license from firewallcerts.com (License page in the app)
+      SELF_HOSTED: "true"
+      LICENSE_SERVER_URL: ${LICENSE_SERVER_URL:-https://app.firewallcerts.com}
       # No CNAME-delegation responder on-prem (using a DNS provider API) => no inbound 53
       ACME_DNS_PORT: "0"
       # Optional internal SMTP relay for notifications / password resets
