@@ -4,9 +4,23 @@ app.firewallcerts.com {
 	reverse_proxy app:3000
 }
 
-# Until the product site exists, the bare domain and www go to the portal.
-firewallcerts.com, www.firewallcerts.com {
-	redir https://app.firewallcerts.com{uri} 308
+# Product website (site/ in the repo)
+firewallcerts.com {
+	encode gzip
+	root * /srv/site
+	file_server
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+	}
+	@static path /img/* /fonts/*
+	header @static Cache-Control "public, max-age=86400"
+}
+
+www.firewallcerts.com {
+	redir https://firewallcerts.com{uri} 308
 }
 
 # The portal's address before the rename. Agents installed earlier keep

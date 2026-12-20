@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FirewallCerts: automatic Let's Encrypt certificates for Palo Alto firewalls</title>
+<meta name="description" content="FirewallCerts issues, renews and installs Let's Encrypt certificates on Palo Alto Networks firewalls, including GlobalProtect, without firewall keys ever leaving your network.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='%230b7a43'/></svg>">
+<style>
+@font-face { font-family: Plex; src: url(fonts/ibm-plex-sans-latin-400-normal.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: Plex; src: url(fonts/ibm-plex-sans-latin-500-normal.woff2) format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: Plex; src: url(fonts/ibm-plex-sans-latin-600-normal.woff2) format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: Plex; src: url(fonts/ibm-plex-sans-latin-700-normal.woff2) format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: PlexMono; src: url(fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: PlexMono; src: url(fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2'); font-weight: 500; font-display: swap; }
+
+:root {
+  --ink: #14223a;        /* text, dark bars */
+  --slate: #56637a;      /* secondary text */
+  --rule: #d9dfe6;       /* lines */
+  --paper: #ffffff;
+  --mist: #eef2f5;       /* bands */
+  --green: #0b7a43;      /* actions, the automated state */
+  --amber: #c27c0e;      /* expiry */
+  --wrap: 1120px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; font: 400 17px/1.6 Plex, system-ui, sans-serif; color: var(--ink); background: var(--paper); -webkit-font-smoothing: antialiased; }
+a { color: var(--green); }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; border-radius: 4px; }
+code, .mono { font-family: PlexMono, ui-monospace, monospace; font-size: .88em; }
+.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 28px; }
+h1, h2, h3 { line-height: 1.15; margin: 0; letter-spacing: -.012em; }
+h2 { font-size: clamp(1.7rem, 3.2vw, 2.3rem); font-weight: 600; }
+h3 { font-size: 1.12rem; font-weight: 600; }
+p { margin: 0; }
+.lede { color: var(--slate); font-size: 1.1rem; max-width: 62ch; }
+section { padding: 96px 0; }
+section.band { background: var(--mist); }
+.section-head { display: grid; gap: 14px; margin-bottom: 48px; max-width: 70ch; }
+
+.btn { display: inline-flex; align-items: center; gap: .5em; padding: 12px 20px; border-radius: 6px; font: 600 1rem Plex, sans-serif; text-decoration: none; border: 1.5px solid var(--ink); color: var(--ink); background: transparent; cursor: pointer; }
+.btn.primary { background: var(--green); border-color: var(--green); color: #fff; }
+.btn.primary:hover { background: #096937; }
+.btn:not(.primary):hover { background: var(--ink); color: #fff; }
+
+/* top bar */
+header.top { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,.94); backdrop-filter: blur(6px); border-bottom: 1px solid var(--rule); }
+header.top .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
+.wordmark { font-weight: 700; font-size: 1.12rem; color: var(--ink); text-decoration: none; display: flex; align-items: center; gap: 8px; }
+.wordmark::after { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
+header.top nav { display: flex; gap: 24px; margin-left: auto; font-size: .95rem; }
+header.top nav a { color: var(--slate); text-decoration: none; }
+header.top nav a:hover { color: var(--ink); }
+header.top .btn { padding: 8px 14px; font-size: .92rem; }
+@media (max-width: 760px) { header.top nav { display: none; } header.top .signin { margin-left: auto; } }
+
+/* hero: the shrinking certificate */
+.hero { padding: 88px 0 72px; }
+.hero h1 { font-size: clamp(2.3rem, 5.4vw, 3.9rem); font-weight: 700; max-width: 17ch; letter-spacing: -.025em; }
+.hero .lede { margin-top: 22px; font-size: 1.2rem; }
+.hero .ctas { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 32px; }
+.lifetimes { margin: 64px 0 0; border-top: 1.5px solid var(--ink); }
+.lifetime { display: grid; grid-template-columns: 170px 1fr 110px; align-items: center; gap: 20px; padding: 14px 0; border-bottom: 1px solid var(--rule); }
+.lifetime .when { color: var(--slate); font-size: .95rem; }
+.lifetime .bar { height: 26px; background: var(--ink); border-radius: 2px; width: var(--w); position: relative; }
+.lifetime .days { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.lifetime.now .bar { background: var(--amber); }
+.lifetime.future .bar { background: transparent; border: 2px solid var(--ink); }
+.lifetimes figcaption { color: var(--slate); font-size: .9rem; padding-top: 14px; max-width: 80ch; }
+.lifetime .days { white-space: nowrap; }
+@media (max-width: 640px) { .lifetime { grid-template-columns: 1fr auto; } .lifetime .bar { grid-column: 1 / -1; grid-row: 2; } }
+
+/* how it works: a real sequence */
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; counter-reset: step; }
+.step { border-top: 1.5px solid var(--ink); padding-top: 18px; counter-increment: step; }
+.step h3::before { content: counter(step) "."; color: var(--green); margin-right: .4em; }
+.step p { color: var(--slate); margin-top: 10px; }
+@media (max-width: 860px) { .steps { grid-template-columns: 1fr; gap: 28px; } }
+
+/* screens */
+.screens { display: grid; gap: 22px; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs button { font: 500 .95rem Plex, sans-serif; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--rule); background: var(--paper); color: var(--slate); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.frame { border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; background: var(--paper); box-shadow: 0 24px 60px -30px rgba(20,34,58,.45); }
+.frame .chrome { height: 34px; display: flex; align-items: center; gap: 7px; padding: 0 14px; border-bottom: 1px solid var(--rule); background: #f7f9fa; }
+.frame .chrome i { width: 10px; height: 10px; border-radius: 50%; background: #d3d9e0; }
+.frame .chrome span { margin-left: 12px; font-size: .78rem; color: var(--slate); }
+.frame img { display: block; width: 100%; height: auto; }
+.screen-note { color: var(--slate); font-size: .98rem; min-height: 3.2em; max-width: 75ch; }
+
+/* what happens on the firewall */
+.panos { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: start; }
+.panos dl { margin: 0; display: grid; gap: 22px; }
+.panos dt { font-weight: 600; }
+.panos dd { margin: 4px 0 0; color: var(--slate); }
+.brands { border: 1px solid var(--rule); border-radius: 10px; padding: 26px; background: var(--paper); }
+.brands h3 { margin-bottom: 14px; }
+.brands ul { list-style: none; padding: 0; margin: 0; }
+.brands li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--rule); }
+.brands li:last-child { border-bottom: 0; }
+.brands .state { font-size: .88rem; color: var(--slate); }
+.brands .state.yes { color: var(--green); font-weight: 600; }
+@media (max-width: 860px) { .panos { grid-template-columns: 1fr; } }
+
+/* security */
+.path { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0; align-items: stretch; margin-bottom: 56px; }
+.zone { border: 1.5px solid var(--ink); border-radius: 10px; padding: 22px; }
+.zone h3 { font-size: 1rem; }
+.zone ul { margin: 12px 0 0; padding-left: 18px; color: var(--slate); font-size: .95rem; }
+.zone.yours { border-style: solid; }
+.zone.ours { border-style: dashed; }
+.link { display: grid; place-items: center; padding: 0 18px; text-align: center; font-size: .85rem; color: var(--slate); min-width: 170px; }
+.link .line { width: 100%; height: 2px; background: var(--green); position: relative; margin: 8px 0; }
+.link .line::after { content: ""; position: absolute; right: -2px; top: -5px; border: 6px solid transparent; border-left: 9px solid var(--green); }
+@media (max-width: 860px) { .path { grid-template-columns: 1fr; } .link { padding: 14px 0; } .link .line { width: 2px; height: 34px; } .link .line::after { right: -5px; top: auto; bottom: -10px; border: 6px solid transparent; border-top: 9px solid var(--green); } }
+.facts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 36px 56px; }
+.facts h3 { font-size: 1.02rem; }
+.facts p { color: var(--slate); margin-top: 6px; font-size: .98rem; }
+@media (max-width: 760px) { .facts { grid-template-columns: 1fr; } }
+
+/* pricing */
+.plans { display: grid; grid-template-columns: repeat(4, 1fr); border: 1.5px solid var(--ink); border-radius: 10px; overflow: hidden; background: var(--paper); }
+.plan { padding: 26px 22px; border-right: 1px solid var(--rule); display: flex; flex-direction: column; gap: 14px; }
+.plan:last-child { border-right: 0; }
+.plan.self { background: var(--ink); color: #fff; }
+.plan.self .who, .plan.self li { color: #c6cfdb; }
+.plan .price { font-size: 2.1rem; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.plan .price small { font-size: .95rem; font-weight: 500; color: var(--slate); letter-spacing: 0; }
+.plan.self .price small { color: #c6cfdb; }
+.plan .who { color: var(--slate); font-size: .93rem; min-height: 3em; }
+.plan ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font-size: .93rem; }
+.plan .btn { margin-top: auto; justify-content: center; }
+.plan.self .btn { border-color: #fff; color: #fff; }
+.plan.self .btn:hover { background: #fff; color: var(--ink); }
+.pricing-note { color: var(--slate); font-size: .93rem; margin-top: 18px; max-width: 80ch; }
+@media (max-width: 960px) { .plans { grid-template-columns: 1fr 1fr; } .plan:nth-child(2) { border-right: 0; } .plan:nth-child(-n+2) { border-bottom: 1px solid var(--rule); } }
+@media (max-width: 560px) { .plans { grid-template-columns: 1fr; } .plan { border-right: 0; border-bottom: 1px solid var(--rule); } }
+
+/* questions */
+.faq { display: grid; gap: 0; max-width: 820px; border-top: 1.5px solid var(--ink); }
+.faq details { border-bottom: 1px solid var(--rule); padding: 18px 0; }
+.faq summary { font-weight: 600; cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; color: var(--green); font-size: 1.3rem; line-height: 1; }
+.faq details[open] summary::after { content: "–"; }
+.faq details p { color: var(--slate); margin-top: 10px; max-width: 72ch; }
+
+.closing { text-align: left; }
+.closing .wrap { display: flex; justify-content: space-between; align-items: center; gap: 32px; flex-wrap: wrap; }
+footer { border-top: 1px solid var(--rule); padding: 30px 0 44px; color: var(--slate); font-size: .9rem; }
+footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space-between; }
+footer a { color: var(--slate); }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="wordmark" href="#">FirewallCerts</a>
+    <nav aria-label="Sections">
+      <a href="#how">How it works</a>
+      <a href="#screens">Screens</a>
+      <a href="#security">Security</a>
+      <a href="#pricing">Pricing</a>
+    </nav>
+    <a class="btn signin" href="https://app.firewallcerts.com/login">Sign in</a>
+  </div>
+</header>
+
+<main>
+<section class="hero">
+  <div class="wrap">
+    <h1>Firewall certificates that renew and install themselves.</h1>
+    <p class="lede">FirewallCerts gets free, trusted certificates from Let's Encrypt and puts them on your Palo Alto firewalls,
+    GlobalProtect included. It renews them before they expire, commits the change and checks the firewall is serving the new one.
+    Nobody has to remember.</p>
+    <div class="ctas">
+      <a class="btn primary" href="mailto:sales@firewallcerts.com?subject=FirewallCerts%20trial">Start a 14-day trial</a>
+      <a class="btn" href="#screens">See the screens</a>
+    </div>
+
+    <figure class="lifetimes" aria-label="Maximum lifetime of a public TLS certificate">
+      <div class="lifetime"><span class="when">Until March 2026</span><span class="bar" style="--w:100%"></span><span class="days">398 days</span></div>
+      <div class="lifetime now"><span class="when">Since March 15, 2026</span><span class="bar" style="--w:50.3%"></span><span class="days">200 days</span></div>
+      <div class="lifetime future"><span class="when">From March 15, 2027</span><span class="bar" style="--w:25.1%"></span><span class="days">100 days</span></div>
+      <div class="lifetime future"><span class="when">From March 15, 2029</span><span class="bar" style="--w:11.8%"></span><span class="days">47 days</span></div>
+      <figcaption>The longest a public TLS certificate may last, set by the CA/Browser Forum. At 47 days, every certificate is
+      replaced about a dozen times a year, on every firewall it's installed on.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band" id="how">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>Set up in an afternoon, then leave it.</h2>
+      <p class="lede">Three things to do once. After that, renewals and installs happen on their own and you hear from
+      FirewallCerts only when something needs you.</p>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <h3>Install the agent</h3>
+        <p>A small Windows service or Docker container on any machine that can reach your firewalls. It connects out to
+        FirewallCerts over HTTPS, so there are no inbound rules to open. Add your firewalls on its own page; their logins
+        stay on that machine.</p>
+      </div>
+      <div class="step">
+        <h3>Prove you own the domain</h3>
+        <p>Add one DNS record, once. With CNAME delegation FirewallCerts never touches your DNS; or connect Cloudflare,
+        Route 53, Azure DNS or GoDaddy and let it add the records itself. Wildcards work either way.</p>
+      </div>
+      <div class="step">
+        <h3>Pick the firewalls</h3>
+        <p>Choose which firewalls get the certificate and, if you like, the SSL/TLS service profile and GlobalProtect portal or
+        gateway it belongs to. FirewallCerts issues it, installs it, commits and checks the result.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="screens">
+  <div class="wrap screens">
+    <div class="section-head" style="margin-bottom:8px">
+      <h2>What you'll see.</h2>
+      <p class="lede">These are the real screens, with demo data.</p>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Screens">
+      <button role="tab" aria-selected="true" aria-controls="shot" data-img="img/dashboard.webp" data-url="app.firewallcerts.com/dashboard"
+        data-note="The dashboard shows every certificate by how long it has left, flags failed renewals and lists domains whose ownership check has lapsed.">Dashboard</button>
+      <button role="tab" aria-selected="false" aria-controls="shot" data-img="img/certificate-detail.webp" data-url="app.firewallcerts.com/certificates"
+        data-note="Each certificate lists where it's installed, the PAN-OS commit job, and whether the firewall is now serving the new serial number, with a timeline of every step.">Certificate</button>
+      <button role="tab" aria-selected="false" aria-controls="shot" data-img="img/firewalls.webp" data-url="app.firewallcerts.com/firewalls"
+        data-note="Firewalls are grouped under the agent that reaches them, with PAN-OS version, HA peer and the last time each one answered.">Firewalls</button>
+      <button role="tab" aria-selected="false" aria-controls="shot" data-img="img/agent-add-firewall.webp" data-url="127.0.0.1:47801/firewalls"
+        data-note="You add a firewall on the agent's own page, on your network. The agent creates the API key from that login and keeps it; the password is used once and not saved.">Agent</button>
+      <button role="tab" aria-selected="false" aria-controls="shot" data-img="img/certificates.webp" data-url="app.firewallcerts.com/certificates"
+        data-note="Every certificate in one list: names, key type, status, days left and how many firewalls carry it.">All certificates</button>
+    </div>
+    <div class="frame" id="shot" role="tabpanel">
+      <div class="chrome"><i></i><i></i><i></i><span id="shot-url">app.firewallcerts.com/dashboard</span></div>
+      <img id="shot-img" src="img/dashboard.webp" width="1360" height="860" alt="FirewallCerts dashboard showing certificates by days remaining">
+    </div>
+    <p class="screen-note" id="shot-note" aria-live="polite">The dashboard shows every certificate by how long it has left, flags failed renewals and lists domains whose ownership check has lapsed.</p>
+  </div>
+</section>
+
+<section class="band" id="panos">
+  <div class="wrap panos">
+    <div>
+      <div class="section-head" style="margin-bottom:32px">
+        <h2>Built for PAN-OS.</h2>
+        <p class="lede">Each renewal does what you'd otherwise do by hand in the web interface.</p>
+      </div>
+      <dl>
+        <div><dt>Imports the certificate and its key</dt><dd>Always under the same object name, so nothing that points to it ever needs editing.</dd></div>
+        <div><dt>Binds it where it's used</dt><dd>SSL/TLS service profiles, and GlobalProtect portals and gateways.</dd></div>
+        <div><dt>Commits, and can stay out of the way</dt><dd>Partial commits touch only the certificate change, not whatever else is pending.</dd></div>
+        <div><dt>Handles HA pairs</dt><dd>It installs on the active peer and HA config sync carries the certificate to the other.</dd></div>
+        <div><dt>Checks the result</dt><dd>After the commit it connects to your VPN or portal address and confirms the firewall is serving the new certificate.</dd></div>
+        <div><dt>Tells you when it can't</dt><dd>Email or webhook alerts with the actual PAN-OS error and what to change.</dd></div>
+      </dl>
+    </div>
+    <div class="brands">
+      <h3>Firewalls supported</h3>
+      <ul>
+        <li><span>Palo Alto Networks (PAN-OS)</span><span class="state yes">Supported</span></li>
+        <li><span>Fortinet FortiGate</span><span class="state">Coming soon</span></li>
+        <li><span>Cisco Secure Firewall</span><span class="state">Coming soon</span></li>
+        <li><span>Check Point</span><span class="state">Coming soon</span></li>
+        <li><span>SonicWall</span><span class="state">Coming soon</span></li>
+        <li><span>Sophos</span><span class="state">Coming soon</span></li>
+        <li><span>WatchGuard</span><span class="state">Coming soon</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="security">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>Your firewall logins never leave your network.</h2>
+      <p class="lede">A certificate tool needs the keys to your firewalls, so we designed FirewallCerts not to hold them.</p>
+    </div>
+
+    <div class="path" aria-label="How FirewallCerts connects">
+      <div class="zone yours">
+        <h3>Your network</h3>
+        <ul>
+          <li>Your firewalls</li>
+          <li>The FirewallCerts agent, holding each firewall's API key, encrypted</li>
+        </ul>
+      </div>
+      <div class="link"><span>Outbound HTTPS only</span><span class="line" aria-hidden="true"></span><span>No inbound rules</span></div>
+      <div class="zone ours">
+        <h3>FirewallCerts</h3>
+        <ul>
+          <li>Certificates and schedules</li>
+          <li>No firewall passwords or API keys</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="facts">
+      <div><h3>Keys stay with the agent</h3><p>You type a firewall's login on the agent's page inside your network. The agent creates the API key,
+        keeps it encrypted on that machine and never sends it to FirewallCerts. The password isn't stored anywhere.</p></div>
+      <div><h3>No inbound access</h3><p>The agent only makes outbound HTTPS connections. Firewall management interfaces are never exposed to the internet.</p></div>
+      <div><h3>No DNS credentials needed</h3><p>With CNAME delegation you add one record once, and FirewallCerts answers Let's Encrypt's checks in its own zone.</p></div>
+      <div><h3>Two-factor sign-in for everyone</h3><p>Every account must use an authenticator app. There's no switch to turn it off.</p></div>
+      <div><h3>Domain ownership is re-checked</h3><p>Certificates are only issued for domains you've proved you control, re-verified every 90 days.</p></div>
+      <div><h3>Private keys encrypted at rest</h3><p>Certificate private keys are encrypted before they're stored, on encrypted disks with encrypted backups.</p></div>
+      <div><h3>A record of every change</h3><p>The audit log shows who did what and when, from adding a firewall to each renewal.</p></div>
+      <div><h3>Or run all of it yourself</h3><p>The self-hosted edition runs entirely on your own network. Its only outside contact is a license check, which can be turned off with an offline license.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="pricing">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>Pricing.</h2>
+      <p class="lede">Let's Encrypt certificates are free. You pay for the automation, by how many firewalls you have.</p>
+    </div>
+    <!-- PRICES: placeholders until confirmed; edit the four .price lines below -->
+    <div class="plans">
+      <div class="plan">
+        <h3>Starter</h3>
+        <div class="price">$29<small> / month</small></div>
+        <p class="who">A single site or a small office.</p>
+        <ul><li>2 firewalls</li><li>10 domains</li><li>25 certificates</li></ul>
+        <a class="btn" href="mailto:sales@firewallcerts.com?subject=FirewallCerts%20Starter">Start a trial</a>
+      </div>
+      <div class="plan">
+        <h3>Pro</h3>
+        <div class="price">$99<small> / month</small></div>
+        <p class="who">Several sites, HA pairs and GlobalProtect.</p>
+        <ul><li>10 firewalls</li><li>50 domains</li><li>200 certificates</li></ul>
+        <a class="btn" href="mailto:sales@firewallcerts.com?subject=FirewallCerts%20Pro">Start a trial</a>
+      </div>
+      <div class="plan">
+        <h3>Enterprise</h3>
+        <div class="price">$299<small> / month</small></div>
+        <p class="who">Large estates with many sites.</p>
+        <ul><li>Unlimited firewalls</li><li>Unlimited domains</li><li>Unlimited certificates</li></ul>
+        <a class="btn" href="mailto:sales@firewallcerts.com?subject=FirewallCerts%20Enterprise">Start a trial</a>
+      </div>
+      <div class="plan self">
+        <h3>Self-hosted</h3>
+        <div class="price">$2,400<small> / year</small></div>
+        <p class="who">The whole product on your own servers, for networks that can't use a cloud service.</p>
+        <ul><li>Up to 25 firewalls</li><li>Online or offline license</li><li>Docker install</li></ul>
+        <a class="btn" href="mailto:sales@firewallcerts.com?subject=FirewallCerts%20self-hosted">Contact sales</a>
+      </div>
+    </div>
+    <p class="pricing-note">Hosted plans start with a 14-day free trial. Prices are in US dollars. Need more firewalls on a
+    self-hosted license? <a href="mailto:sales@firewallcerts.com">Ask us</a>.</p>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <div class="section-head"><h2>Questions.</h2></div>
+    <div class="faq">
+      <details><summary>Why Let's Encrypt?</summary><p>Its certificates are free and trusted by every browser and operating system,
+        and it's built for automatic renewal. FirewallCerts uses DNS validation, so firewalls don't need to be reachable from the
+        internet for validation, and wildcard certificates work.</p></details>
+      <details><summary>What PAN-OS account does it need?</summary><p>A dedicated admin with the Superuser role. PAN-OS only allows
+        importing a certificate with its private key to superusers. You enter the login on the agent in your network, not on our site.</p></details>
+      <details><summary>What happens if a renewal fails?</summary><p>The current certificate stays in place, FirewallCerts retries,
+        and you get an email or webhook alert with the firewall's error message. Renewal starts at two thirds of a certificate's
+        life, so there's time to fix it.</p></details>
+      <details><summary>Does it work with Panorama or Strata Cloud Manager?</summary><p>FirewallCerts talks to each firewall directly
+        through the agent, so managed firewalls receive certificates the same way. If the profile that uses the certificate is
+        pushed from a template, point it at the certificate's fixed object name once and renewals keep working.</p></details>
+      <details><summary>Can an MSP manage several customers?</summary><p>Yes. With the self-hosted edition each customer is a
+        separate organization with its own users, agents and firewalls, and you switch between them from one sign-in. For the
+        hosted service, <a href="mailto:sales@firewallcerts.com">talk to us</a>.</p></details>
+      <details><summary>What does the self-hosted edition send to you?</summary><p>With an online license, a check-in every few hours:
+        the license, an install ID, the version number and how many firewalls, domains, certificates and agents you have. Nothing
+        else. With an offline license, nothing at all.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="band closing">
+  <div class="wrap">
+    <div style="display:grid;gap:10px">
+      <h2>Stop putting certificate renewals on the calendar.</h2>
+      <p class="lede">Try it on one firewall for 14 days.</p>
+    </div>
+    <a class="btn primary" href="mailto:sales@firewallcerts.com?subject=FirewallCerts%20trial">Start a 14-day trial</a>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 FirewallCerts</span>
+    <span><a href="https://app.firewallcerts.com/login">Sign in</a> &nbsp; <a href="mailto:sales@firewallcerts.com">sales@firewallcerts.com</a></span>
+    <span>Palo Alto Networks, PAN-OS and GlobalProtect are trademarks of Palo Alto Networks, Inc. Other names are trademarks of their owners.</span>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const tabs = [...document.querySelectorAll('.tabs [role=tab]')];
+  const img = document.getElementById('shot-img');
+  const url = document.getElementById('shot-url');
+  const note = document.getElementById('shot-note');
+  const select = (t) => {
+    tabs.forEach((b) => b.setAttribute('aria-selected', String(b === t)));
+    img.src = t.dataset.img; img.alt = `FirewallCerts ${t.textContent.toLowerCase()} screen`;
+    url.textContent = t.dataset.url; note.textContent = t.dataset.note;
+  };
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', () => select(t));
+    t.addEventListener('keydown', (e) => {
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; n.focus(); select(n); }
+    });
+  });
+  // fetch the other screens early so switching is instant
+  tabs.slice(1).forEach((t) => { const i = new Image(); i.src = t.dataset.img; });
+})();
+</script>
+</body>
+</html>
