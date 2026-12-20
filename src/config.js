@@ -34,7 +34,7 @@ const config = {
     LE_PRODUCTION,
   },
   acmeDns: {
-    zone: (process.env.ACME_DNS_ZONE || 'acme.certportal.example').toLowerCase(),
+    zone: (process.env.ACME_DNS_ZONE || 'acme.firewallcerts.example').toLowerCase(),
     publicIp: process.env.ACME_DNS_PUBLIC_IP || '192.0.2.1',
     port: parseInt(process.env.ACME_DNS_PORT || '0', 10),
   },
@@ -48,7 +48,7 @@ const config = {
   firewallCaBundle: process.env.FIREWALL_CA_BUNDLE || '',
   // Where the Agents page links to download the Windows agent installer.
   agentMsiUrl: process.env.AGENT_MSI_URL
-    || 'https://github.com/gsk-panda/CertPortal/releases/latest/download/certportal-agent.msi',
+    || 'https://github.com/gsk-panda/CertPortal/releases/latest/download/firewallcerts-agent.msi',
   mockPanos: bool(process.env.MOCK_PANOS, false),
   mockPanosPort: parseInt(process.env.MOCK_PANOS_PORT || '9443', 10),
   smtp: {
@@ -56,7 +56,7 @@ const config = {
     port: parseInt(process.env.SMTP_PORT || '587', 10),
     user: process.env.SMTP_USER || '',
     pass: process.env.SMTP_PASS || '',
-    from: process.env.SMTP_FROM || 'certportal@localhost',
+    from: process.env.SMTP_FROM || 'firewallcerts@localhost',
   },
   billing: {
     enabled: bool(process.env.BILLING_ENABLED, false),

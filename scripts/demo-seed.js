@@ -62,7 +62,7 @@ async function main() {
     return (await query(
       `INSERT INTO domains (org_id, fqdn, dns_provider_id, ownership_verified, verification_token, verified_at)
        VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-      [org, fqdn, provider, verified, 'certportal-' + crypto.randomBytes(24).toString('hex'), verified ? new Date() : null]
+      [org, fqdn, provider, verified, 'firewallcerts-' + crypto.randomBytes(24).toString('hex'), verified ? new Date() : null]
     )).rows[0].id;
   }
   const dVpn = await domain('vpn.acme.example', true, cf);
@@ -86,13 +86,13 @@ async function main() {
   const c1 = await cert(dVpn, ['vpn.acme.example'], 'ecdsa_p256', 'deployed', 41);
   await query(
     `INSERT INTO deployments (certificate_id, firewall_id, panos_cert_name, ssl_tls_profile, gp_portal, validate_endpoint, status, validation_ok, commit_job_id, deployed_at)
-     VALUES ($1,$2,'certportal-vpn-acme-example','gp-portal-profile','GP-Portal','vpn.acme.example:443','deployed', true, '412', now())`,
+     VALUES ($1,$2,'firewallcerts-vpn-acme-example','gp-portal-profile','GP-Portal','vpn.acme.example:443','deployed', true, '412', now())`,
     [c1.id, edge]
   );
   const c2 = await cert(dPortal, ['*.portal.acme.example', 'portal.acme.example'], 'ecdsa_p256', 'deployed', 12);
   await query(
     `INSERT INTO deployments (certificate_id, firewall_id, panos_cert_name, status, validation_ok, commit_job_id, deployed_at)
-     VALUES ($1,$2,'certportal-wildcard-portal-acme-example','deployed', true, '318', now())`,
+     VALUES ($1,$2,'firewallcerts-wildcard-portal-acme-example','deployed', true, '318', now())`,
     [c2.id, edge]
   );
   await cert(dVpn, ['api.acme.example'], 'rsa_2048', 'failed', 4, 2, 'deployment failed: commit job 511 FAIL: validation error — The firewall account needs the Superuser role.');
@@ -101,12 +101,12 @@ async function main() {
   for (const [action, detail] of [
     ['cert.requested', { sans: ['vpn.acme.example'], keyType: 'ecdsa_p256', firewalls: 1 }],
     ['cert.issued', { serial: c1.serial, notAfter: days(41).toISOString(), directory: 'https://acme-v02.api.letsencrypt.org/directory' }],
-    ['cert.deployed', { firewall: 'Edge-FW-01', panosCertName: 'certportal-vpn-acme-example', commitJob: '412', validationOk: true, viaAgent: true }],
+    ['cert.deployed', { firewall: 'Edge-FW-01', panosCertName: 'firewallcerts-vpn-acme-example', commitJob: '412', validationOk: true, viaAgent: true }],
   ]) {
     await query(`INSERT INTO audit_log (org_id, action, target_type, target_id, detail) VALUES ($1,$2,'certificate',$3,$4)`,
       [org, action, c1.id, JSON.stringify(detail)]);
   }
-  await query(`INSERT INTO notification_settings (org_id, webhook_url) VALUES ($1,'https://hooks.slack.example/certportal')`, [org]);
+  await query(`INSERT INTO notification_settings (org_id, webhook_url) VALUES ($1,'https://hooks.slack.example/firewallcerts')`, [org]);
 
   console.log('demo data seeded: org Acme Corporation');
   console.log('  platform admin: admin@demo.local / DemoAdmin1!');

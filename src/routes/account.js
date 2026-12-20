@@ -54,7 +54,7 @@ router.post('/totp/start', async (req, res, next) => {
   try {
     const secret = authenticator.generateSecret();
     req.session.totpEnroll = secret;
-    const uri = authenticator.keyuri(req.session.user.email, 'CertPortal', secret);
+    const uri = authenticator.keyuri(req.session.user.email, 'FirewallCerts', secret);
     const qr = await qrcode.toDataURL(uri);
     res.render('account/totp-setup', { title: 'Enable two-factor auth', qr, secret });
   } catch (err) { next(err); }

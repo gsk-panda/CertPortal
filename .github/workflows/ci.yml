@@ -26,9 +26,9 @@ jobs:
         if: hashFiles('test/unit/**/*.test.js') != ''
         run: npm test
       - name: Docker build
-        run: docker build -t certportal-ci .
+        run: docker build -t firewallcerts-ci .
       - name: Agent Docker build
-        run: docker build -f agent/Dockerfile -t certportal-agent-ci .
+        run: docker build -f agent/Dockerfile -t firewallcerts-agent-ci .
       - name: Compose files are valid
         run: |
           MASTER_KEK=x SESSION_SECRET=x docker compose -f docker-compose.yml -f deploy/aws/docker-compose.aws.yml config -q

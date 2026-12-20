@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Firewall API keys, kept on the agent only. CertPortal (the cloud portal)
+ * Firewall API keys, kept on the agent only. FirewallCerts (the cloud portal)
  * never receives or stores them: the agent generates a key on the LAN from
  * the admin login typed into the local setup page, stores it here, and looks
  * it up by firewall id whenever a job arrives.

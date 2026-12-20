@@ -97,9 +97,9 @@ production multi-tenant deployment; all are overridable where noted.
   random passphrase parameter. This is the documented reliable path and works
   for both ECDSA and RSA keys (PKCS#12 generation in pure JS can't do EC).
   **PAN-OS requires the Superuser role for this import** (private-key import is
-  not grantable via a custom admin-role privilege) — so the CertPortal firewall
+  not grantable via a custom admin-role privilege) — so the FirewallCerts firewall
   account must be a dedicated Superuser. Documented in the README/portal UI.
-- **Naming/rotation**: fixed logical object name `certportal-<sanitized-fqdn>`
+- **Naming/rotation**: fixed logical object name `firewallcerts-<sanitized-fqdn>`
   per deployment; renewals overwrite the same object so SSL/TLS Service
   Profiles never need editing. Fallback (documented in README): versioned names
   + `type=config&action=set` on the profile.
@@ -227,10 +227,10 @@ production multi-tenant deployment; all are overridable where noted.
   WinSW as a Windows service, inside an MSI built with wixl (msitools), so the
   whole thing builds on Linux; a Windows CI job test-installs it. Chosen over a
   Go/.NET rewrite so the PAN-OS ops stay shared with the control plane. Service
-  restart-on-failure is set by `certportal-agent set-recovery` (sc.exe) because
+  restart-on-failure is set by `firewallcerts-agent set-recovery` (sc.exe) because
   wixl has no ServiceConfig support. Config comes from
-  `%ProgramData%\CertPortal\Agent\config.json`, written by the MSI through
-  `certportal-agent configure` (runs as SYSTEM, sets the folder ACL and owner);
+  `%ProgramData%\FirewallCerts\Agent\config.json`, written by the MSI through
+  `firewallcerts-agent configure` (runs as SYSTEM, sets the folder ACL and owner);
   runs as `LocalService`; uninstall purges the folder, upgrades keep it. The
   exe embeds Node 24 (Node 20 is EOL) and trusts the Windows cert store.
 - **Agent status + setup page**: the agent serves a page on `127.0.0.1:47801`

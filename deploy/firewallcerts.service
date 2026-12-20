@@ -1,17 +1,17 @@
-# CertPortal systemd unit for RHEL 9 (alternative to docker compose)
+# FirewallCerts systemd unit for RHEL 9 (alternative to docker compose)
 #
 # Setup:
 #   sudo dnf module install nodejs:20
 #   sudo useradd -r -m -d /opt/certportal certportal
 #   sudo -u certportal git clone <repo> /opt/certportal/app && cd /opt/certportal/app && sudo -u certportal npm ci --omit=dev
 #   sudo install -m 600 -o certportal .env /opt/certportal/app/.env   # from .env.example
-#   sudo cp deploy/certportal.service /etc/systemd/system/
-#   sudo systemctl daemon-reload && sudo systemctl enable --now certportal
+#   sudo cp deploy/firewallcerts.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now firewallcerts
 #
 # PostgreSQL 15+ must be reachable at DATABASE_URL (e.g. dnf module install postgres:16).
 
 [Unit]
-Description=CertPortal - certificate lifecycle automation for PAN-OS
+Description=FirewallCerts - certificate lifecycle automation for PAN-OS
 After=network-online.target postgresql.service
 Wants=network-online.target
 

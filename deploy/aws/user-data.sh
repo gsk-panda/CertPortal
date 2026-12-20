@@ -1,5 +1,5 @@
 #!/bin/bash
-# CertPortal EC2 bootstrap (Amazon Linux 2023).
+# FirewallCerts EC2 bootstrap (Amazon Linux 2023).
 # Placeholders __BUCKET__ / __EIP__ / __REGION__ are filled in at launch time.
 set -euxo pipefail
 exec > /var/log/certportal-init.log 2>&1
@@ -32,7 +32,7 @@ SESSION_SECRET=$(p /certportal/session_secret)
 ADMIN_EMAIL=$(p /certportal/admin_email)
 ADMIN_PASSWORD=$(p /certportal/admin_password)
 POSTGRES_PASSWORD=$(p /certportal/db_password)
-BASE_URL=https://certportal.azotech.net
+BASE_URL=https://app.firewallcerts.com
 COOKIE_SECURE=true
 ACME_DIRECTORY=staging
 ACME_DNS_ZONE=acme.certportal.azotech.net

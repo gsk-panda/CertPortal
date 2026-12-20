@@ -128,8 +128,8 @@ router.post('/password-reset', resetLimiter,
           [rows[0].id, tokenHash]
         );
         const link = `${config.baseUrl}/password-reset/${token}`;
-        const sent = await sendSystemMail(email, 'CertPortal password reset',
-          `A password reset was requested for your CertPortal account.\n\nReset link (valid 1 hour): ${link}\n\nIf you did not request this, ignore this email.`);
+        const sent = await sendSystemMail(email, 'FirewallCerts password reset',
+          `A password reset was requested for your FirewallCerts account.\n\nReset link (valid 1 hour): ${link}\n\nIf you did not request this, ignore this email.`);
         if (!sent) console.log(`[auth] password reset link for ${email} (SMTP not configured): ${link}`);
         await audit({ userId: rows[0].id, action: 'password_reset.requested', ip: req.ip });
       }
@@ -144,7 +144,7 @@ router.get('/password-reset/:token', async (req, res, next) => {
     if (!row) return res.status(400).render('error', { title: 'Invalid link', message: 'This link is invalid or expired. Ask your administrator to send a new invitation, or use "Forgot your password?" on the sign-in page.', status: 400 });
     const invite = row.purpose === 'invite';
     res.render('auth/reset-form', {
-      title: invite ? 'Welcome to CertPortal' : 'Choose a new password',
+      title: invite ? 'Welcome to FirewallCerts' : 'Choose a new password',
       token: req.params.token,
       invite,
       email: row.email,

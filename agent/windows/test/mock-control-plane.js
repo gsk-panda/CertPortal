@@ -1,6 +1,6 @@
 'use strict';
 
-// Minimal stand-in for the CertPortal agent API, used by install-test.ps1.
+// Minimal stand-in for the FirewallCerts agent API, used by install-test.ps1.
 // Accepts enrollment token "test-token", answers job polls with 204 and counts
 // them. GET /_stats reports what it has seen.
 

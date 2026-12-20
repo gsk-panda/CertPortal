@@ -1,9 +1,9 @@
 'use strict';
 
 /**
- * Builds the Windows agent: one self-contained certportal-agent.exe (a Node
+ * Builds the Windows agent: one self-contained firewallcerts-agent.exe (a Node
  * single executable application), the WinSW service wrapper, and — with
- * --msi — certportal-agent.msi. Runs on Linux or macOS; --msi needs msitools
+ * --msi — firewallcerts-agent.msi. Runs on Linux or macOS; --msi needs msitools
  * (wixl, msibuild), e.g. `apt install wixl msitools`.
  *
  *   cd agent && npm install && node windows/build.js [--msi | --msi-only]
@@ -106,7 +106,7 @@ async function main() {
   run(process.execPath, ['--experimental-sea-config', seaConfig]);
 
   // 3. inject it into the official node.exe of the same version
-  const exePath = path.join(DIST, 'certportal-agent.exe');
+  const exePath = path.join(DIST, 'firewallcerts-agent.exe');
   fs.writeFileSync(exePath, stripPeSignature(await nodeExe()));
   const { inject } = require('postject');
   await inject(exePath, 'NODE_SEA_BLOB', fs.readFileSync(path.join(WORK, 'sea-prep.blob')), { sentinelFuse: SEA_FUSE });
@@ -114,25 +114,25 @@ async function main() {
   // 4. service wrapper: WinSW reads the .xml with its own base name
   const winsw = await download(WINSW_URL);
   if (sha256(winsw) !== WINSW_SHA256) throw new Error('WinSW checksum mismatch');
-  fs.writeFileSync(path.join(DIST, 'certportal-agent-service.exe'), winsw);
-  fs.copyFileSync(path.join(__dirname, 'certportal-agent-service.xml'), path.join(DIST, 'certportal-agent-service.xml'));
+  fs.writeFileSync(path.join(DIST, 'firewallcerts-agent-service.exe'), winsw);
+  fs.copyFileSync(path.join(__dirname, 'firewallcerts-agent-service.xml'), path.join(DIST, 'firewallcerts-agent-service.xml'));
   // Start menu shortcut to the agent's local status page
-  fs.writeFileSync(path.join(DIST, 'certportal-agent-status.url'), '[InternetShortcut]\r\nURL=http://127.0.0.1:47801/\r\n');
+  fs.writeFileSync(path.join(DIST, 'firewallcerts-agent-status.url'), '[InternetShortcut]\r\nURL=http://127.0.0.1:47801/\r\n');
 
-  console.log(`built certportal-agent.exe ${VERSION} (Node ${process.version})`);
+  console.log(`built firewallcerts-agent.exe ${VERSION} (Node ${process.version})`);
 
   if (process.argv.includes('--msi')) buildMsi();
 }
 
 function buildMsi() {
-  const msi = path.join(DIST, 'certportal-agent.msi');
+  const msi = path.join(DIST, 'firewallcerts-agent.msi');
   run('wixl', ['-a', 'x64',
     '-D', `Version=${VERSION}`,
     '-D', `DistDir=${DIST}`,
-    '-D', `ControlPlaneUrl=${process.env.CONTROL_PLANE_URL || 'https://certportal.azotech.net'}`,
-    '-o', msi, path.join(__dirname, 'certportal-agent.wxs')]);
+    '-D', `ControlPlaneUrl=${process.env.CONTROL_PLANE_URL || 'https://app.firewallcerts.com'}`,
+    '-o', msi, path.join(__dirname, 'firewallcerts-agent.wxs')]);
   fixMsi(msi);
-  console.log('built certportal-agent.msi');
+  console.log('built firewallcerts-agent.msi');
 }
 
 main().catch((err) => { console.error(err); process.exit(1); });

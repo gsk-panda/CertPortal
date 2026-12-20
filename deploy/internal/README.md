@@ -1,6 +1,6 @@
-# CertPortal — internal (on-prem) deployment
+# FirewallCerts — internal (on-prem) deployment
 
-Runs CertPortal entirely inside your network as a Docker container. Designed to
+Runs FirewallCerts entirely inside your network as a Docker container. Designed to
 satisfy IT security: **no external site has API access, and no inbound
 connections are required.**
 
@@ -11,7 +11,7 @@ flowchart LR
   subgraph lan["Internal LAN"]
     subgraph host["Docker host"]
       caddy["Caddy :443<br/>internal CA"]
-      app["CertPortal app :3000"]
+      app["FirewallCerts app :3000"]
       db[("Postgres")]
       agent["Agent<br/>firewall API keys"]
       caddy --> app
@@ -42,7 +42,7 @@ flowchart LR
 ## Prerequisites
 
 - A Linux (or Windows) host with Docker Engine + Compose v2.
-- An internal DNS name for the portal (e.g. `certportal.corp.example`) pointing
+- An internal DNS name for the portal (e.g. `firewallcerts.corp.example`) pointing
   at this host, and a **public** DNS provider account (Cloudflare/Route53/…) for
   the domains whose certificates you manage — DNS-01 validation uses its API.
 
@@ -88,8 +88,8 @@ Caddy issues the portal's cert from its own internal CA. To make browsers trust
 it, distribute Caddy's root once (or click through the warning on the LAN):
 
 ```bash
-docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./certportal-root.crt
-# push certportal-root.crt to clients via GPO / MDM, or import manually
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./firewallcerts-root.crt
+# push firewallcerts-root.crt to clients via GPO / MDM, or import manually
 ```
 
 ## Secure connection to the firewall (recommended)
@@ -108,13 +108,13 @@ doesn't authenticate the mgmt certificate. To authenticate it:
    The mgmt cert's CN/SAN must match the address you use (use the hostname the
    cert is issued for; if you connect by IP the cert needs an IP SAN).
 
-Best long-term option: once CertPortal is running, issue a certificate for the
+Best long-term option: once FirewallCerts is running, issue a certificate for the
 firewall's management FQDN and deploy it to the mgmt interface, then verify
 against a public root.
 
 ## PAN-OS account
 
-The firewall account CertPortal uses must be a **dedicated Superuser** (PAN-OS
+The firewall account FirewallCerts uses must be a **dedicated Superuser** (PAN-OS
 requires Superuser to import a certificate keypair). Enter its username and
 password once on the agent's page — the agent calls keygen and keeps only the
 resulting key, in its `agent_data` volume. See the main README for the

@@ -17,7 +17,7 @@ MASTER_KEK=$(p /certportal/master_kek)
 SESSION_SECRET=$(p /certportal/session_secret)
 POSTGRES_PASSWORD=$(p /certportal/db_password)
 ADMIN_EMAIL=$(po /certportal/admin_email)
-BASE_URL=https://certportal.azotech.net
+BASE_URL=https://app.firewallcerts.com
 COOKIE_SECURE=true
 REQUIRE_MFA=true
 ACME_DIRECTORY=production
@@ -29,7 +29,7 @@ SMTP_HOST=email-smtp.$REGION.amazonaws.com
 SMTP_PORT=587
 SMTP_USER=$(po /certportal/smtp_user)
 SMTP_PASS=$(po /certportal/smtp_pass)
-SMTP_FROM=noreply@azotech.net
+SMTP_FROM=noreply@firewallcerts.com
 EOF
 # ADMIN_PASSWORD is deliberately omitted: it is only used to seed the first
 # platform admin, which already exists.

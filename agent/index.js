@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * CertPortal on-prem agent.
+ * FirewallCerts on-prem agent.
  *
  * Runs inside the customer network. Connects OUTBOUND to the control plane,
  * long-polls for jobs, executes them against firewalls/Panorama over the LAN
@@ -22,11 +22,11 @@
  *   AGENT_STATUS_BIND   address the page listens on (default 127.0.0.1; the Docker
  *                       image uses 0.0.0.0 and is published on the host's loopback)
  *
- * Firewall API keys are generated and kept here, never in CertPortal: see
+ * Firewall API keys are generated and kept here, never in FirewallCerts: see
  * keystore.js and the setup page in setup.js.
  *
- * The data dir is /data (docker volume) or %ProgramData%\CertPortal\Agent on
- * Windows, where the MSI writes config.json via `certportal-agent configure`.
+ * The data dir is /data (docker volume) or %ProgramData%\FirewallCerts\Agent on
+ * Windows, where the MSI writes config.json via `firewallcerts-agent configure`.
  *
  * Commands:
  *   (none)      run the agent
@@ -45,11 +45,15 @@ const { execFileSync } = require('child_process');
 
 const VERSION = require('./package.json').version;
 // the portal this build connects to unless the config or /connect page says otherwise
-const DEFAULT_CONTROL_PLANE = require('./package.json').defaultControlPlane || 'https://certportal.azotech.net';
+const DEFAULT_CONTROL_PLANE = require('./package.json').defaultControlPlane || 'https://app.firewallcerts.com';
 const IS_WINDOWS = process.platform === 'win32';
 const DATA_DIR = IS_WINDOWS
-  ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'CertPortal', 'Agent')
+  ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'FirewallCerts', 'Agent')
   : '/data';
+// where agents installed under the product's earlier name (CertPortal) kept their data
+const LEGACY_DATA_DIR = IS_WINDOWS
+  ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'CertPortal', 'Agent') : null;
+const LEGACY_CONTROL_PLANES = ['https://certportal.azotech.net'];
 const CONFIG_FILE = process.env.AGENT_CONFIG_FILE || path.join(DATA_DIR, 'config.json');
 const CONFIG_KEYS = ['CONTROL_PLANE_URL', 'ENROLL_TOKEN', 'AGENT_NAME', 'AGENT_STATE_FILE',
   'CONTROL_PLANE_INSECURE', 'FIREWALL_CA_BUNDLE', 'AGENT_STATUS_PORT', 'AGENT_STATUS_BIND'];
@@ -101,7 +105,7 @@ function installerLog(message, { create = true } = {}) {
     fs.appendFileSync(path.join(dir, 'installer.log'), line);
   } catch {
     // e.g. the data folder is unusable: fall back to SYSTEM's temp folder
-    try { fs.appendFileSync(path.join(require('os').tmpdir(), 'certportal-agent-installer.log'), line); } catch { /* nowhere left */ }
+    try { fs.appendFileSync(path.join(require('os').tmpdir(), 'firewallcerts-agent-installer.log'), line); } catch { /* nowhere left */ }
   }
 }
 
@@ -149,12 +153,34 @@ function configure(argv) {
   writeJson(CONFIG_FILE, current);
 }
 
+// Upgrading from the CertPortal-named agent: the old MSI is removed first
+// (keeping its data), then this moves its credentials, firewall keys and
+// config into the new folder so the agent stays connected with its firewalls.
+function migrateLegacy() {
+  if (!LEGACY_DATA_DIR || !fs.existsSync(LEGACY_DATA_DIR)) return;
+  if (!fs.existsSync(path.join(DATA_DIR, 'agent.json'))) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    for (const name of ['agent.json', 'config.json', 'firewalls.json', 'keystore.key']) {
+      const from = path.join(LEGACY_DATA_DIR, name);
+      if (fs.existsSync(from)) fs.copyFileSync(from, path.join(DATA_DIR, name));
+    }
+    const cfg = readJson(CONFIG_FILE);
+    if (cfg && LEGACY_CONTROL_PLANES.includes(String(cfg.CONTROL_PLANE_URL || '').replace(/\/+$/, ''))) {
+      cfg.CONTROL_PLANE_URL = DEFAULT_CONTROL_PLANE;
+      writeJson(CONFIG_FILE, cfg);
+    }
+    lockDownDataDir(DATA_DIR);
+    installerLog(`migrate: moved data from ${LEGACY_DATA_DIR}`);
+  }
+  fs.rmSync(path.dirname(LEGACY_DATA_DIR), { recursive: true, force: true });
+}
+
 // Service recovery: restart 10s after any failure, including a clean exit with
 // an error code (failureflag), which is how WinSW reports the agent dying.
 function setRecovery() {
   if (!IS_WINDOWS) throw new Error('set-recovery is only used by the Windows installer');
-  run('sc.exe', ['failure', 'CertPortalAgent', 'reset=', '86400', 'actions=', 'restart/10000/restart/10000/restart/10000']);
-  run('sc.exe', ['failureflag', 'CertPortalAgent', '1']);
+  run('sc.exe', ['failure', 'FirewallCertsAgent', 'reset=', '86400', 'actions=', 'restart/10000/restart/10000/restart/10000']);
+  run('sc.exe', ['failureflag', 'FirewallCertsAgent', '1']);
 }
 
 // uninstall: remove the config, credentials and logs
@@ -251,15 +277,15 @@ function agent() {
   // --- firewall setup (local page) ------------------------------------------
 
   async function portal(pathname, opts = {}) {
-    if (!bearer) throw new Error('The agent is not connected to CertPortal yet. Check the status page and try again.');
+    if (!bearer) throw new Error('The agent is not connected to FirewallCerts yet. Check the status page and try again.');
     let res;
     try {
       res = await api(pathname, { ...opts, auth: bearer });
     } catch (err) {
-      throw new Error(`Can't reach CertPortal: ${err.cause?.message || err.message}`);
+      throw new Error(`Can't reach FirewallCerts: ${err.cause?.message || err.message}`);
     }
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error || `CertPortal returned HTTP ${res.status}`);
+    if (!res.ok) throw new Error(body.error || `FirewallCerts returned HTTP ${res.status}`);
     return body;
   }
 
@@ -534,6 +560,7 @@ const [cmd, ...rest] = process.argv.slice(2);
 if (cmd === '--version' || cmd === 'version') console.log(VERSION);
 else if (cmd === 'configure') installerCommand('configure', () => configure(rest));
 else if (cmd === 'purge') purge(); // logging here would recreate the folder it just removed
+else if (cmd === 'migrate') installerCommand('migrate', migrateLegacy)
 else if (cmd === 'set-recovery') installerCommand('set-recovery', setRecovery, { create: false });
 else if (cmd === 'status') printStatus();
 else agent();

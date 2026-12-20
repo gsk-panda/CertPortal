@@ -1,4 +1,4 @@
-# CertPortal — internal (on-prem) single-host deployment.
+# FirewallCerts — internal (on-prem) single-host deployment.
 #
 #   cd deploy/internal
 #   cp .env.internal.example .env   # then fill in secrets
@@ -40,7 +40,7 @@ services:
         condition: service_healthy
     environment:
       PORT: "3000"
-      BASE_URL: ${BASE_URL:?set BASE_URL, e.g. https://certportal.corp.example}
+      BASE_URL: ${BASE_URL:?set BASE_URL, e.g. https://firewallcerts.corp.example}
       DATABASE_URL: postgres://certportal:${POSTGRES_PASSWORD}@db:5432/certportal
       MASTER_KEK: ${MASTER_KEK:?set MASTER_KEK (32 bytes base64)}
       SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET}
@@ -55,7 +55,7 @@ services:
       SMTP_PORT: ${SMTP_PORT:-25}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
-      SMTP_FROM: ${SMTP_FROM:-certportal@corp.example}
+      SMTP_FROM: ${SMTP_FROM:-firewallcerts@corp.example}
     # app is NOT published to the host — only Caddy and the agent can reach it
     restart: unless-stopped
 
@@ -90,7 +90,7 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      PORTAL_HOSTNAME: ${PORTAL_HOSTNAME:?set PORTAL_HOSTNAME, e.g. certportal.corp.example}
+      PORTAL_HOSTNAME: ${PORTAL_HOSTNAME:?set PORTAL_HOSTNAME, e.g. firewallcerts.corp.example}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

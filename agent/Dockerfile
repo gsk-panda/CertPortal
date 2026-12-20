@@ -1,5 +1,5 @@
-# CertPortal on-prem agent image. Build from the repo root:
-#   docker build -f agent/Dockerfile -t certportal/agent:latest .
+# FirewallCerts on-prem agent image. Build from the repo root:
+#   docker build -f agent/Dockerfile -t firewallcerts/agent:latest .
 FROM node:22-alpine
 
 WORKDIR /app

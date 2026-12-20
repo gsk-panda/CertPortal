@@ -85,7 +85,7 @@ router.post('/', requireOrgWrite,
 router.post('/test', requireOrgWrite, validateBody(z.object({ _csrf: z.string() })), async (req, res, next) => {
   try {
     await notifyOrg(req.orgId, 'renewal_success', 'Test notification',
-      'This is a test notification from CertPortal. If you can read this, delivery works.');
+      'This is a test notification from FirewallCerts. If you can read this, delivery works.');
     req.session.flash = { type: 'success', message: 'Test notification dispatched — check the delivery log below.' };
     res.redirect('/notifications');
   } catch (err) { next(err); }

@@ -1,4 +1,4 @@
--- CertPortal initial schema
+-- FirewallCerts initial schema
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 CREATE TABLE organizations (

@@ -31,7 +31,7 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-ChangeMe123!}
       ACME_DIRECTORY: ${ACME_DIRECTORY:-staging}
       ACME_INSECURE: ${ACME_INSECURE:-false}
-      ACME_DNS_ZONE: ${ACME_DNS_ZONE:-acme.certportal.example}
+      ACME_DNS_ZONE: ${ACME_DNS_ZONE:-acme.firewallcerts.example}
       ACME_DNS_PUBLIC_IP: ${ACME_DNS_PUBLIC_IP:-192.0.2.1}
       ACME_DNS_PORT: ${ACME_DNS_PORT:-0}
       MOCK_PANOS: ${MOCK_PANOS:-false}
@@ -41,7 +41,7 @@ services:
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
-      SMTP_FROM: ${SMTP_FROM:-certportal@example.com}
+      SMTP_FROM: ${SMTP_FROM:-firewallcerts@example.com}
     ports:
       # loopback only: in production Caddy reaches the app over the compose network
       - "127.0.0.1:3000:3000"

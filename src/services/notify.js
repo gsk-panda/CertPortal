@@ -81,7 +81,7 @@ async function notifyOrg(orgId, event, subject, text, extra = {}) {
   if (smtp && to) {
     try {
       const fromAddr = (settings && settings.smtp_encrypted && JSON.parse(decrypt(settings.smtp_encrypted)).from) || config.smtp.from;
-      await smtp.sendMail({ from: fromAddr, to, subject: `[CertPortal] ${subject}`, text });
+      await smtp.sendMail({ from: fromAddr, to, subject: `[FirewallCerts] ${subject}`, text });
       await logNotification(orgId, event, 'email', subject, true);
     } catch (err) {
       await logNotification(orgId, event, 'email', subject, false, err.message);
@@ -94,7 +94,7 @@ async function notifyOrg(orgId, event, subject, text, extra = {}) {
   if (settings && settings.webhook_url) {
     try {
       await axios.post(settings.webhook_url, {
-        source: 'certportal', event, subject, message: text, ...extra, timestamp: new Date().toISOString(),
+        source: 'firewallcerts', event, subject, message: text, ...extra, timestamp: new Date().toISOString(),
       }, { timeout: 10000 });
       await logNotification(orgId, event, 'webhook', subject, true);
     } catch (err) {

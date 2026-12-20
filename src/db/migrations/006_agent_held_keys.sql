@@ -1,4 +1,4 @@
--- Firewall API keys now live on the customer's agent, not in CertPortal.
+-- Firewall API keys now live on the customer's agent, not in FirewallCerts.
 -- api_key_encrypted stays only until an agent takes over a key created before
 -- this change (then it is set to NULL). Every firewall connects via an agent;
 -- one whose agent was deleted is 'no_agent' until it is re-added from an agent.

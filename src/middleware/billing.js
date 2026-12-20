@@ -17,7 +17,7 @@ function billingGate(req, res, next) {
   req.session.flash = {
     type: 'error',
     message: trial
-      ? 'Your free trial has ended. Choose a plan to keep using CertPortal.'
+      ? 'Your free trial has ended. Choose a plan to keep using FirewallCerts.'
       : 'Your subscription is inactive. Update billing to restore access.',
   };
   return res.redirect('/billing');

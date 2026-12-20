@@ -33,13 +33,13 @@ async function sendInvite(user, orgName, invitedBy) {
   const roleLabel = user.role === 'client_admin' ? 'Administrator' : 'Viewer (read-only)';
   const sent = await sendSystemMail(
     user.email,
-    `You've been invited to CertPortal (${orgName})`,
+    `You've been invited to FirewallCerts (${orgName})`,
     `Hello,
 
-${invitedBy} has created a CertPortal account for you in the "${orgName}" organization.
+${invitedBy} has created a FirewallCerts account for you in the "${orgName}" organization.
 
-What is CertPortal?
-CertPortal automates SSL/TLS certificates for your Palo Alto Networks firewalls:
+What is FirewallCerts?
+FirewallCerts automates SSL/TLS certificates for your Palo Alto Networks firewalls:
 it obtains certificates from Let's Encrypt, renews them before they expire, deploys
 them to your firewalls, and alerts your team if anything needs attention. With
 certificate lifetimes shrinking to 47 days, automation replaces the manual renewal
@@ -57,7 +57,7 @@ After signing in we recommend enabling two-factor authentication under "My accou
 If you weren't expecting this invitation you can ignore this email — the account
 stays inactive without a password.
 
-— CertPortal (${config.baseUrl})`
+— FirewallCerts (${config.baseUrl})`
   );
   return { sent, link };
 }

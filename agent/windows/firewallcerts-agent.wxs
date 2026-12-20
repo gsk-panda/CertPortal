@@ -1,28 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  CertPortal agent MSI. Built on Linux or macOS with wixl (msitools), which
+  FirewallCerts agent MSI. Built on Linux or macOS with wixl (msitools), which
   reads WiX v3 syntax: node agent/windows/build.js, passing the msi flag.
   build.js then sets two things wixl can't express (see fixMsi there): the
   secure public properties and HideTarget on ConfigureAgent.
 
-  Install: double-click the MSI (or msiexec /i certportal-agent.msi), then open
+  Install: double-click the MSI (or msiexec /i firewallcerts-agent.msi), then open
   the agent's page from the Start menu and enter the enrollment token there.
   Unattended (Intune/SCCM), optional:
-    msiexec /i certportal-agent.msi ENROLL_TOKEN=<token> AGENT_NAME="datacenter-1" /qn
+    msiexec /i firewallcerts-agent.msi ENROLL_TOKEN=<token> AGENT_NAME="datacenter-1" /qn
   CONTROL_PLANE_URL=<url> defaults to the ControlPlaneUrl build variable.
 
-  Installs certportal-agent.exe + the WinSW wrapper to Program Files, registers
-  the CertPortalAgent service (LocalService, auto start, restart on failure),
-  writes the config to %ProgramData%\CertPortal\Agent and starts the service.
-  A "CertPortal Agent Status" Start menu shortcut opens the agent's local
+  Installs firewallcerts-agent.exe + the WinSW wrapper to Program Files, registers
+  the FirewallCertsAgent service (LocalService, auto start, restart on failure),
+  writes the config to %ProgramData%\FirewallCerts\Agent and starts the service.
+  A "FirewallCerts Agent Status" Start menu shortcut opens the agent's local
   status page (http://127.0.0.1:47801/).
   Uninstall removes that folder too (credentials, logs); upgrades keep it.
 -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="*" Name="CertPortal Agent" Manufacturer="CertPortal" Version="$(var.Version)" Language="1033"
+  <Product Id="*" Name="FirewallCerts Agent" Manufacturer="FirewallCerts" Version="$(var.Version)" Language="1033"
            UpgradeCode="7ab9422e-9a57-4fca-b661-573267768bde">
-    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Description="CertPortal Agent $(var.Version)" />
-    <MajorUpgrade DowngradeErrorMessage="A newer version of CertPortal Agent is already installed." />
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Description="FirewallCerts Agent $(var.Version)" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of FirewallCerts Agent is already installed." />
     <Media Id="1" Cabinet="agent.cab" EmbedCab="yes" />
 
     <Property Id="CONTROL_PLANE_URL" Value="$(var.ControlPlaneUrl)" Secure="yes" />
@@ -33,21 +33,21 @@
 
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramFiles64Folder">
-        <Directory Id="CompanyFolder" Name="CertPortal">
+        <Directory Id="CompanyFolder" Name="FirewallCerts">
           <Directory Id="INSTALLFOLDER" Name="Agent">
             <Component Id="AgentExe" Guid="*" Win64="yes">
-              <File Id="AgentExe" Source="$(var.DistDir)/certportal-agent.exe" Name="certportal-agent.exe" KeyPath="yes" />
+              <File Id="AgentExe" Source="$(var.DistDir)/firewallcerts-agent.exe" Name="firewallcerts-agent.exe" KeyPath="yes" />
             </Component>
             <Component Id="ServiceXml" Guid="*" Win64="yes">
-              <File Id="ServiceXml" Source="$(var.DistDir)/certportal-agent-service.xml" Name="certportal-agent-service.xml" KeyPath="yes" />
+              <File Id="ServiceXml" Source="$(var.DistDir)/firewallcerts-agent-service.xml" Name="firewallcerts-agent-service.xml" KeyPath="yes" />
             </Component>
             <Component Id="ServiceExe" Guid="*" Win64="yes">
-              <File Id="ServiceExe" Source="$(var.DistDir)/certportal-agent-service.exe" Name="certportal-agent-service.exe" KeyPath="yes" />
-              <ServiceInstall Id="AgentService" Name="CertPortalAgent" DisplayName="CertPortal Agent"
-                              Description="Outbound-only connector that lets CertPortal manage firewalls on this network."
+              <File Id="ServiceExe" Source="$(var.DistDir)/firewallcerts-agent-service.exe" Name="firewallcerts-agent-service.exe" KeyPath="yes" />
+              <ServiceInstall Id="AgentService" Name="FirewallCertsAgent" DisplayName="FirewallCerts Agent"
+                              Description="Outbound-only connector that lets FirewallCerts manage firewalls on this network."
                               Type="ownProcess" Start="auto" ErrorControl="normal"
                               Account="NT AUTHORITY\LocalService" Vital="yes" />
-              <ServiceControl Id="AgentServiceControl" Name="CertPortalAgent"
+              <ServiceControl Id="AgentServiceControl" Name="FirewallCertsAgent"
                               Start="install" Stop="both" Remove="uninstall" Wait="yes" />
             </Component>
           </Directory>
@@ -55,7 +55,7 @@
       </Directory>
       <Directory Id="ProgramMenuFolder">
         <Component Id="StatusShortcut" Guid="*" Win64="yes">
-          <File Id="StatusShortcut" Source="$(var.DistDir)/certportal-agent-status.url" Name="CertPortal Agent Status.url" KeyPath="yes" />
+          <File Id="StatusShortcut" Source="$(var.DistDir)/firewallcerts-agent-status.url" Name="FirewallCerts Agent Status.url" KeyPath="yes" />
         </Component>
       </Directory>
     </Directory>
@@ -71,6 +71,10 @@
     <CustomAction Id="ConfigureAgent" FileKey="AgentExe"
                   ExeCommand="configure --url &quot;[CONTROL_PLANE_URL]&quot; --token &quot;[ENROLL_TOKEN]&quot; --name &quot;[AGENT_NAME]&quot;"
                   Execute="deferred" Impersonate="no" Return="check" HideTarget="yes" />
+    <!-- upgrade from the CertPortal-named agent: move its data to the new folder -->
+    <CustomAction Id="MigrateAgent" FileKey="AgentExe"
+                  ExeCommand="migrate"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
     <CustomAction Id="SetFailureActions" FileKey="AgentExe"
                   ExeCommand="set-recovery"
                   Execute="deferred" Impersonate="no" Return="ignore" />
@@ -81,6 +85,7 @@
       <Custom Action="SetFailureActions" After="InstallServices">NOT (REMOVE~="ALL")</Custom>
       <!-- fresh install: write the default portal address and lock the folder down;
            upgrades keep the existing config unless a new token is passed -->
+      <Custom Action="MigrateAgent" Before="ConfigureAgent">NOT (REMOVE~="ALL")</Custom>
       <Custom Action="ConfigureAgent" Before="StartServices">((NOT Installed AND NOT WIX_UPGRADE_DETECTED) OR ENROLL_TOKEN) AND NOT (REMOVE~="ALL")</Custom>
       <Custom Action="PurgeAgentData" After="StopServices">REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
     </InstallExecuteSequence>

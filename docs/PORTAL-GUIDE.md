@@ -1,28 +1,28 @@
-# CertPortal — Portal Guide
+# FirewallCerts — Portal Guide
 
-CertPortal automates the entire SSL/TLS certificate lifecycle for Palo Alto
+FirewallCerts automates the entire SSL/TLS certificate lifecycle for Palo Alto
 Networks firewalls: issuance from Let's Encrypt (DNS-01), scheduled renewal,
 deployment to PAN-OS, commit, and post-deploy validation. After onboarding,
 no manual steps are required.
 
 This guide covers every page and option in the portal. It applies to the
-hosted instance at **https://certportal.azotech.net** (emails arrive from
+hosted instance at **https://app.firewallcerts.com** (emails arrive from
 `noreply@azotech.net`).
 
 ```mermaid
 flowchart LR
-  you(["Your team<br/>(browser, 2FA)"]) -- HTTPS --> cp["CertPortal"]
+  you(["Your team<br/>(browser, 2FA)"]) -- HTTPS --> cp["FirewallCerts"]
   subgraph net["Your network"]
-    agent["CertPortal agent<br/>keeps firewall API keys"] -- LAN --> fw["Your firewalls"]
+    agent["FirewallCerts agent<br/>keeps firewall API keys"] -- LAN --> fw["Your firewalls"]
   end
   agent -- "outbound HTTPS only" --> cp
   cp -- "certificates" --> le["Let's Encrypt"]
   cp -- "DNS-01 records" --> dns["Your DNS provider"]
 ```
 
-CertPortal never connects to your firewalls and never stores their logins or
+FirewallCerts never connects to your firewalls and never stores their logins or
 API keys. A small agent inside your network does that work: it connects out to
-CertPortal for jobs and talks to the firewalls over your LAN.
+FirewallCerts for jobs and talks to the firewalls over your LAN.
 
 ---
 
@@ -88,7 +88,7 @@ The landing page for client users. Shows:
 
 ## 4. DNS providers
 
-CertPortal proves domain control to Let's Encrypt by publishing DNS TXT
+FirewallCerts proves domain control to Let's Encrypt by publishing DNS TXT
 records (DNS-01 — required for wildcards and for services like GlobalProtect
 that can't answer HTTP challenges). A *DNS provider* tells the portal how
 those records get published. All credentials are encrypted at rest.
@@ -160,13 +160,13 @@ Deleting a domain deletes its certificates and their deployment links.
 
 An agent is a small program you install on a Windows PC or server (or a
 Docker host) in the network where your firewalls are. It needs outbound HTTPS
-to CertPortal and LAN access to the firewalls' management interfaces; nothing
+to FirewallCerts and LAN access to the firewalls' management interfaces; nothing
 is opened inbound.
 
 - **Agents → Add agent** — give it a name (e.g. the site). The page then shows
   the portal address and a one-time **enrollment token**, with a download link
   for the Windows installer and a `docker run` line for Linux. Install the
-  agent, open its page on that machine (**CertPortal Agent Status** in the Start
+  agent, open its page on that machine (**FirewallCerts Agent Status** in the Start
   menu), choose **Connect this agent** and paste the two values. After it
   connects it gets its own long-lived credential.
 - **Reinstall** — if an agent breaks, moves to another machine, or its token was
@@ -183,20 +183,20 @@ is opened inbound.
 - **Delete** removes the agent's access immediately. Its firewalls stay listed
   (with certificates and history) as `no agent` until they're added again from
   another agent, which reconnects them by serial number.
-- On the agent's machine, **CertPortal Agent Status** (Start menu) or
+- On the agent's machine, **FirewallCerts Agent Status** (Start menu) or
   `http://127.0.0.1:47801/` shows whether it's connected and what it last did.
 
 ### Firewalls
 
 
-CertPortal reaches every firewall through an **agent** installed inside the
+FirewallCerts reaches every firewall through an **agent** installed inside the
 customer's network (see *Agents*). The agent also **holds each firewall's API
 key**: you type the firewall login on the agent's own page, the agent creates
-the key over the LAN and keeps it on that machine. CertPortal never asks for
+the key over the LAN and keeps it on that machine. FirewallCerts never asks for
 or stores a firewall key or password, and firewalls need no inbound access
 from the internet.
 
-**Add a firewall** — on the machine running the agent, open **CertPortal
+**Add a firewall** — on the machine running the agent, open **FirewallCerts
 Agent Status** (Start menu) or `http://127.0.0.1:47801/firewalls`, choose
 **Add or manage firewalls**, and enter:
 
@@ -225,7 +225,7 @@ firewall keys or passwords on the website.
 
 - **PAN-OS account:** importing a certificate keypair via the API requires the
   **Superuser** role — PAN-OS has no narrower privilege for private-key import.
-  Create a *dedicated* Superuser account used only by CertPortal; don't reuse an
+  Create a *dedicated* Superuser account used only by FirewallCerts; don't reuse an
   interactive admin. A connectivity test only needs operational-request rights,
   but deployment (keypair import) needs Superuser.
 
@@ -247,7 +247,8 @@ firewall keys or passwords on the website.
   (You can also issue with none selected and just download the PEMs.)
 - **SSL/TLS Service Profile** — optional. The portal binds the certificate to
   this profile via the config API. Because the portal always re-imports under
-  the same PAN-OS object name (`certportal-<domain>`), the profile keeps
+  the same PAN-OS object name (`firewallcerts-<domain>`; certificates first
+  deployed before the rename keep their `certportal-<domain>` name), the profile keeps
   working across renewals without ever being edited again.
 - **GlobalProtect portal / gateway** — optional names; the portal binds the
   SSL/TLS profile to them (requires the profile field).
@@ -298,7 +299,7 @@ Client Admins manage their own team here. Admins never choose or see
 anyone's password.
 
 - **Invite user** — enter an email and role (**Admin** or **Viewer**).
-  CertPortal emails the person a welcome message (from
+  FirewallCerts emails the person a welcome message (from
   `noreply@azotech.net`) explaining what the platform does, with a link to
   set their own password. The link is single-use and valid for **72 hours**;
   the account stays inactive until they use it.
