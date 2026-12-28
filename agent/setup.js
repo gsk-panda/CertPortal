@@ -22,6 +22,14 @@ const MAX_BODY = 16 * 1024;
 function createSetup({ actions, port, connect }) {
   const formToken = crypto.randomBytes(24).toString('base64url');
   const allowedOrigins = new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`, `http://[::1]:${port}`]);
+  // A form post from this page carries our own Origin. Some browsers send
+  // "Origin: null" instead (privacy settings, older referrer policies); then
+  // Sec-Fetch-Site, which pages can't set, says whether it came from this site.
+  const sameOrigin = (req) => {
+    const origin = String(req.headers.origin || '').toLowerCase();
+    if (allowedOrigins.has(origin)) return true;
+    return (origin === '' || origin === 'null') && req.headers['sec-fetch-site'] === 'same-origin';
+  };
   let flash = null; // one local user; a single pending message is enough
 
   function readForm(req) {
@@ -153,7 +161,7 @@ function createSetup({ actions, port, connect }) {
       return true;
     }
     if (req.method !== 'POST') { res.writeHead(405, headers); res.end(); return true; }
-    if (!allowedOrigins.has(String(req.headers.origin || '').toLowerCase())) { res.writeHead(403, headers); res.end('cross-origin request refused'); return true; }
+    if (!sameOrigin(req)) { res.writeHead(403, headers); res.end('cross-origin request refused'); return true; }
     let form;
     try { form = await readForm(req); } catch { res.writeHead(413, headers); res.end(); return true; }
     if (!tokenOk(form.token)) { res.writeHead(403, headers); res.end('form expired; reload the page'); return true; }
@@ -186,7 +194,7 @@ function createSetup({ actions, port, connect }) {
     if (req.method !== 'POST') { res.writeHead(405, headers); res.end(); return true; }
 
     // Only this page may submit: same origin + this process's token.
-    if (!allowedOrigins.has(String(req.headers.origin || '').toLowerCase())) { res.writeHead(403, headers); res.end('cross-origin request refused'); return true; }
+    if (!sameOrigin(req)) { res.writeHead(403, headers); res.end('cross-origin request refused'); return true; }
     let form;
     try { form = await readForm(req); } catch { res.writeHead(413, headers); res.end(); return true; }
     if (!tokenOk(form.token)) { res.writeHead(403, headers); res.end('form expired; reload the page'); return true; }

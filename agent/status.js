@@ -111,7 +111,7 @@ function startStatusServer(status, port, { setup = null, bind = '127.0.0.1' } = 
     const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY' };
     if (!allowedHosts.has(String(req.headers.host).toLowerCase())) { res.writeHead(403, headers); return res.end(); }
     if (setup && /^\/(firewalls|connect)(\/|$|\?)/.test(req.url)) {
-      return setup.handle(req, res, { ...headers, 'referrer-policy': 'no-referrer' }).then((handled) => {
+      return setup.handle(req, res, { ...headers, 'referrer-policy': 'same-origin' }).then((handled) => {
         if (!handled) { res.writeHead(404, headers); res.end(); }
       }).catch((err) => {
         console.warn(`[agent] setup page: ${err.message}`);

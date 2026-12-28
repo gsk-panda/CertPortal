@@ -1,5 +1,6 @@
 # FirewallCerts on-prem agent image. Build from the repo root:
-#   docker build -f agent/Dockerfile -t firewallcerts/agent:latest .
+#   docker build -f agent/Dockerfile -t firewallcerts-agent .
+# Published as ghcr.io/gsk-panda/firewallcerts-agent by .github/workflows/agent-image.yml
 FROM node:22-alpine
 
 WORKDIR /app
