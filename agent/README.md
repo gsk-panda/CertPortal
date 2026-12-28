@@ -110,6 +110,13 @@ Download `firewallcerts-agent.msi` (linked from the Firewalls page; built by the
 `Windows agent MSI` workflow and attached to `agent-v*` releases) and open it.
 Then connect it on its page as described above.
 
+The MSI isn't code-signed yet, so when it's opened from a browser download
+Windows SmartScreen shows **Windows protected your PC**. Choose **More info →
+Run anyway**, or before opening it right-click the file → **Properties** → tick
+**Unblock** → OK. Installs through Intune, Group Policy, SCCM or `msiexec` (below)
+don't show the warning: SmartScreen only checks files marked as downloaded from
+the internet. Or use the Docker image, which needs no Windows install at all.
+
 For unattended installs (Intune, SCCM) you can pass the values instead, so the
 agent connects by itself:
 
@@ -157,11 +164,14 @@ it on every change.
 
 ### Docker
 
+The image is published to the GitHub container registry for `linux/amd64` and
+`linux/arm64`, tagged with the agent version and `latest`.
+
 ```bash
 docker run -d --name firewallcerts-agent --restart unless-stopped \
   -p 127.0.0.1:47801:47801 \
   -v firewallcerts-agent:/data \
-  firewallcerts/agent:latest
+  ghcr.io/gsk-panda/firewallcerts-agent:latest
 ```
 
 Then open `http://127.0.0.1:47801/` on the Docker host, connect it with the

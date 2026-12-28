@@ -23,13 +23,18 @@
   <h4>Windows</h4>
   <ol style="font-size:.9rem;line-height:1.7">
     <li><a class="btn small" href="<%= agentMsiUrl %>">Download firewallcerts-agent.msi</a> and open it on a PC or server that can
-      reach your firewalls (Windows 10/11 or Server 2016+, 64-bit). It installs and starts the agent as a Windows service.</li>
+      reach your firewalls (Windows 10/11 or Server 2016+, 64-bit). It installs and starts the agent as a Windows service.
+      If Windows shows “Windows protected your PC”, choose <strong>More info → Run anyway</strong>, or first right-click the file,
+      choose <strong>Properties</strong> and tick <strong>Unblock</strong>.</li>
     <li>Open <strong>FirewallCerts Agent Status</strong> from the Start menu and choose <strong>Connect this agent</strong>.</li>
     <li>Paste the portal address and enrollment token above, then select <strong>Connect</strong>.</li>
     <li>Choose <strong>Add or manage firewalls</strong> to add your firewalls.</li>
   </ol>
+  <p style="font-size:.85rem;color:var(--text-dim)">Installing with Intune, Group Policy or SCCM? Use
+  <span class="mono">msiexec /i firewallcerts-agent.msi CONTROL_PLANE_URL=<%= controlPlaneUrl %> ENROLL_TOKEN=&lt;token&gt; AGENT_NAME="&lt;name&gt;" /qn</span>;
+  the agent connects by itself and Windows shows no warning.</p>
   <h4>Linux (Docker)</h4>
-  <div class="record-box" data-copy>docker run -d --name firewallcerts-agent --restart unless-stopped -p 127.0.0.1:47801:47801 -v firewallcerts-agent:/data firewallcerts/agent:latest</div>
+  <div class="record-box" data-copy>docker run -d --name firewallcerts-agent --restart unless-stopped -p 127.0.0.1:47801:47801 -v firewallcerts-agent:/data ghcr.io/gsk-panda/firewallcerts-agent:latest</div>
   <p style="font-size:.85rem;color:var(--text-dim)">Then open <span class="mono">http://127.0.0.1:47801/</span> on that host,
   choose <strong>Connect this agent</strong> and paste the two values above.</p>
 </div>
